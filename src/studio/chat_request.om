@@ -1,0 +1,464 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Bounded text-only Chat Completions subset. Decode the entire prompt
+note before screening or seeding. No raw request bytes enter an activation.
+text jcModel "model"
+text jcTiny "oi-tiny-1"
+text jcStream "stream"
+text jcOpts "stream_options"
+text jcUsage "include_usage"
+text jcMessages "messages"
+text jcRole "role"
+text jcContent "content"
+text jcUser "user"
+text jcAssistant "assistant"
+text jcSystem "system"
+text jcDeveloper "developer"
+text jcMax "max_tokens"
+text jcMaxNew "max_completion_tokens"
+text jcTemp "temperature"
+text jcCount "n"
+text jcYes "true"
+text jcNo "false"
+text jcZero "0"
+text jcDecimal "0.0"
+text jcOne "1"
+
+fn jcUtf8 b view uchar * to bool
+  p = ulong 0
+  while lt p len b bound 188416
+    x = get b p
+    p = add p 1
+    if lt x 128
+      if and lt x 32 and ne x 10 ne x 9
+        ret false
+      end
+      if eq x 127
+        ret false
+      end
+      continue
+    end
+    if or lt x 194 gt x 244
+      ret false
+    end
+    n = ulong 1
+    if ge x 224
+      n = 2
+    end
+    if ge x 240
+      n = 3
+    end
+    if gt add p n len b
+      ret false
+    end
+    first = get b p
+    if or and eq x 224 lt first 160 and eq x 237 ge first 160
+      ret false
+    end
+    if or and eq x 240 lt first 144 and eq x 244 ge first 144
+      ret false
+    end
+    for i ulong n bound 3
+      if ne and get b add p i 192 128
+        ret false
+      end
+    end
+    p = add p n
+  end
+  ret true
+end
+
+fn jcPoint dst edit uchar * p ulong v ulong to ulong
+  n = ulong 1
+  if ge v 128
+    n = 2
+  end
+  if ge v 2048
+    n = 3
+  end
+  if ge v 65536
+    n = 4
+  end
+  if or gt add p n len dst gt v 1114111
+    ret weNil
+  end
+  if eq n 1
+    put dst p uchar v
+    ret add p 1
+  end
+  i = sub n 1
+  while gt i 0 bound 3
+    put dst add p i uchar or 128 and v 63
+    v = shr v 6
+    i = sub i 1
+  end
+  put dst p uchar or v and 255 shl 255 sub 8 n
+  ret add p n
+end
+
+fn jcHex b view uchar * p ulong to ulong
+  if gt add p 4 len b
+    ret weNil
+  end
+  x = ulong 0
+  for i ulong 4
+    c = weValue get b add p i
+    if ge c 16
+      ret weNil
+    end
+    x = or shl x 4 ulong c
+  end
+  ret x
+end
+
+fn jcSkip b view uchar * start ulong to ulong
+  p = start
+  while lt p len b bound 188416
+    c = get b p
+    if not or or eq c 32 eq c 9 or eq c 13 eq c 10
+      break
+    end
+    p = add p 1
+  end
+  ret p
+end
+
+fn jcEat b view uchar * j edit ulong 8 c uchar to bool
+  p = jcSkip b get j 0
+  if ge p len b
+    ret false
+  end
+  if ne get b p c
+    ret false
+  end
+  put j 0 add p 1
+  ret true
+end
+
+fn jcEscape b view uchar * j edit ulong 8 to ulong
+  p = get j 0
+  if ge p len b
+    ret weNil
+  end
+  c = get b p
+  p = add p 1
+  put j 0 p
+  if or eq c 34 or eq c 47 eq c 92
+    ret ulong c
+  end
+  if eq c 110
+    ret 10
+  end
+  if eq c 116
+    ret 9
+  end
+  if ne c 117
+    ret weNil
+  end
+  v = jcHex b p
+  p = add p 4
+  if and ge v 55296 lt v 56320
+    if gt add p 6 len b
+      ret weNil
+    end
+    if or ne get b p 92 ne get b add p 1 117
+      ret weNil
+    end
+    lo = jcHex b add p 2
+    if or lt lo 56320 gt lo 57343
+      ret weNil
+    end
+    v = add 65536 add shl sub v 55296 10 sub lo 56320
+    p = add p 6
+  end
+  if and ge v 56320 lt v 57344
+    ret weNil
+  end
+  put j 0 p
+  ret v
+end
+
+fn jcString b view uchar * j edit ulong 8 dst edit uchar * to ulong
+  if not jcEat b j 34
+    ret weNil
+  end
+  n = ulong 0
+  while lt get j 0 len b bound 188416
+    c = get b get j 0
+    put j 0 add get j 0 1
+    if eq c 34
+      if not jcUtf8 part dst 0 n
+        ret weNil
+      end
+      ret n
+    end
+    if or lt c 32 ge n len dst
+      ret weNil
+    end
+    if eq c 92
+      code = jcEscape b j
+      if eq code weNil
+        ret weNil
+      end
+      n = jcPoint dst n code
+      if eq n weNil
+        ret weNil
+      end
+    else
+      put dst n c
+      n = add n 1
+    end
+  end
+  ret weNil
+end
+
+fn jcLiteral b view uchar * j edit ulong 8 word view uchar * to bool
+  p = jcSkip b get j 0
+  if gt add p len word len b
+    ret false
+  end
+  if not same part b p len word word
+    ret false
+  end
+  put j 0 add p len word
+  ret true
+end
+
+fn jcSpeaker b view uchar * j edit ulong 8 to ulong
+  r = new uchar 16 0
+  n = jcString b j r
+  if gt n 16
+    ret 0
+  end
+  if same part r 0 n jcUser
+    ret 1
+  end
+  if same part r 0 n jcAssistant
+    ret 2
+  end
+  if same part r 0 n jcSystem
+    ret 3
+  end
+  if same part r 0 n jcDeveloper
+    ret 4
+  end
+  ret 0
+end
+
+fn jcMessage b view uchar * j edit ulong 8 prompt edit uchar 512 to bool
+  if not jcEat b j 123
+    ret false
+  end
+  key = new uchar 16 0
+  body = new uchar 512 0
+  role = ulong 0
+  n = ulong 0
+  for i ulong 2
+    if eq i 1
+      if not jcEat b j 44
+        ret false
+      end
+    end
+    k = jcString b j key
+    if or gt k 16 not jcEat b j 58
+      ret false
+    end
+    if same part key 0 k jcRole
+      role = jcSpeaker b j
+    else
+      if not same part key 0 k jcContent
+        ret false
+      end
+      n = jcString b j body
+    end
+  end
+  if or eq role 0 or eq n 0 gt n 512
+    ret false
+  end
+  if not jcEat b j 125
+    ret false
+  end
+  pos = get j 4
+  if gt pos 0
+    if ge pos 512
+      ret false
+    end
+    put prompt pos 10
+    pos = add pos 1
+  end
+  if gt add pos n 512
+    ret false
+  end
+  copyTo prompt pos part body 0 n
+  put j 4 add pos n
+  put j 5 role
+  ret true
+end
+
+fn jcDialogue b view uchar * j edit ulong 8 prompt edit uchar 512 to bool
+  if not jcEat b j 91
+    ret false
+  end
+  for i ulong 16
+    if not jcMessage b j prompt
+      ret false
+    end
+    if jcEat b j 93
+      ret eq get j 5 1
+    end
+    if not jcEat b j 44
+      ret false
+    end
+  end
+  ret false
+end
+
+fn jcLimit b view uchar * j edit ulong 8 to bool
+  s = jcSkip b get j 0
+  p = s
+  while lt p len b bound 188416
+    if not weDigit get b p
+      break
+    end
+    p = add p 1
+  end
+  if or eq s p gt sub p s 2
+    ret false
+  end
+  if eq get b s 48
+    ret false
+  end
+  put j 1 parseNum part b s sub p s 64
+  put j 0 p
+  ret le get j 1 64
+end
+
+fn jcBool b view uchar * j edit ulong 8 slot ulong to bool
+  if jcLiteral b j jcYes
+    put j slot 1
+    ret true
+  end
+  ret jcLiteral b j jcNo
+end
+
+fn jcOptions b view uchar * j edit ulong 8 to bool
+  key = new uchar 16 0
+  if not jcEat b j 123
+    ret false
+  end
+  n = jcString b j key
+  if ne n len jcUsage
+    ret false
+  end
+  if not same part key 0 n jcUsage
+    ret false
+  end
+  if not jcEat b j 58
+    ret false
+  end
+  if not jcBool b j 7
+    ret false
+  end
+  ret jcEat b j 125
+end
+
+fn jcOption key view uchar * to ulong
+  if same key jcModel
+    ret 1
+  end
+  if same key jcMessages
+    ret 2
+  end
+  if same key jcStream
+    ret 4
+  end
+  if or same key jcMax same key jcMaxNew
+    ret 8
+  end
+  if same key jcTemp
+    ret 16
+  end
+  if same key jcCount
+    ret 32
+  end
+  if same key jcOpts
+    ret 64
+  end
+  ret 0
+end
+
+fn jcField b view uchar * j edit ulong 8 prompt edit uchar 512 to bool
+  key = new uchar 32 0
+  m = new uchar 64 0
+  k = jcString b j key
+  if or gt k 32 not jcEat b j 58
+    ret false
+  end
+  bit = jcOption part key 0 k
+  if or eq bit 0 ne and bit get j 6 0
+    ret false
+  end
+  put j 6 or bit get j 6
+  if eq bit 1
+    n = jcString b j m
+    if gt n 64
+      ret false
+    end
+    if same part m 0 n jcTiny
+      put j 3 1
+      ret true
+    end
+    ret false
+  end
+  if eq bit 2
+    ret jcDialogue b j prompt
+  end
+  if eq bit 4
+    ret jcBool b j 2
+  end
+  if eq bit 8
+    ret jcLimit b j
+  end
+  if eq bit 16
+    if jcLiteral b j jcDecimal
+      ret true
+    end
+    ret jcLiteral b j jcZero
+  end
+  if eq bit 32
+    ret jcLiteral b j jcOne
+  end
+  ret jcOptions b j
+end
+
+note Cursor, maximum output, stream, model, prompt bytes, last role,
+note unique fields, include usage. Unknown options fail explicitly.
+fn jcRead b view uchar * j edit ulong 8 prompt edit uchar 512 to bool
+  if gt len b 8192
+    ret false
+  end
+  for i ulong 8
+    put j i 0
+  end
+  put j 1 12
+  if not jcEat b j 123
+    ret false
+  end
+  for k ulong 7
+    if not jcField b j prompt
+      ret false
+    end
+    if jcEat b j 125
+      if ne jcSkip b get j 0 len b
+        ret false
+      end
+      if and ne and get j 6 64 0 eq get j 2 0
+        ret false
+      end
+      ret eq and get j 6 3 3
+    end
+    if not jcEat b j 44
+      ret false
+    end
+  end
+  ret false
+end

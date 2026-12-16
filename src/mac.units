@@ -3,3 +3,6 @@ src/host/framework_macos.om
 src/host/sense_macos.om
 src/host/guard_inputs.om
 src/meter/idle_guard.om
+src/studio/web_macos.om
+src/host/tray_core.om
+src/host/tray_macos.om

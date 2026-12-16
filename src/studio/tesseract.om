@@ -1,0 +1,133 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Adapted from AIEN's network-scene.om. Sign vectors form a 4-cube.
+note A frame turns in XW and YZ, projects at W=4, applies yaw and pitch,
+note and projects again from Z=860. Units are tenths of an SVG view unit.
+note Two full XW turns and one full YZ turn produce a closed 32-second loop.
+const TC_STEPS ulong 96
+const TC_N ulong 1536
+global tcX ulong 1536
+global tcY ulong 1536
+global tcReady ulong 1
+
+fn tcPair a edit f64 4 i ulong j ulong theta f64 to void
+  c = pt_cos theta
+  s = pt_sin theta
+  x = get a i
+  y = get a j
+  put a i sub mul x c mul y s
+  put a j add mul x s mul y c
+end
+
+fn tcSign i ulong axis ulong to f64
+  if eq and i shl ulong 1 axis 0
+    ret neg 1.0f64
+  end
+  ret 1.0f64
+end
+
+fn tcView v edit f64 4 angle f64 to bool
+  tcPair v 0 2 add angle 0.42f64
+  tcPair v 1 2 add 0.34f64 mul 0.16f64 pt_sin angle
+  depth = sub 860.0f64 get v 2
+  if lt depth 600.0f64
+    ret false
+  end
+  k = div 8600.0f64 depth
+  x = add 2600.5f64 mul k get v 0
+  y = add 2300.5f64 mul k get v 1
+  if not and and gt x 0.0f64 lt x 5200.0f64 and gt y 0.0f64 lt y 4600.0f64
+    ret false
+  end
+  put v 0 x
+  put v 1 y
+  ret true
+end
+
+fn tcFrame frame ulong index ulong to bool
+  if or ge frame TC_STEPS ge index 16
+    ret false
+  end
+  t = div mul PT_TWO_PI f64 frame f64 TC_STEPS
+  v = new f64 4 0.0f64
+  for axis ulong 4
+    put v axis tcSign index axis
+  end
+  tcPair v 0 3 add 0.48f64 mul 2.0f64 t
+  tcPair v 1 2 add 0.13f64 t
+  k = div 220.0f64 sub 4.0f64 get v 3
+  for i ulong 3
+    put v i mul k get v i
+  end
+  if not tcView v t
+    ret false
+  end
+  p = add mul frame 16 index
+  put tcX p ulong get v 0
+  put tcY p ulong get v 1
+  ret true
+end
+
+fn tcBuild to bool
+  if eq get tcReady 0 1
+    ret true
+  end
+  for frame ulong TC_STEPS
+    for i ulong 16
+      if not tcFrame frame i
+        ret false
+      end
+    end
+  end
+  put tcReady 0 1
+  ret true
+end
+
+fn tcCorner frame ulong i ulong to ulong
+  ret add mul rem frame TC_STEPS 16 i
+end
+
+fn tcEdges axis ulong i ulong to ulong
+  if or gt axis 3 ge i 16
+    ret 16
+  end
+  mask = shl ulong 1 axis
+  if ne and i mask 0
+    ret 16
+  end
+  ret or i mask
+end
+
+fn tcNumber buf edit uchar * pos ulong n ulong to ulong
+  if or gt n 9999 gt add pos 4 len buf
+    exit 61
+  end
+  divBy = ulong 1000
+  for i ulong 4
+    if or ge n divBy eq divBy 1
+      put buf pos uchar add 48 rem div n divBy 10
+      pos = add pos 1
+    end
+    divBy = div divBy 10
+  end
+  ret pos
+end
+
+fn tcPoint buf edit uchar * pos ulong p ulong to ulong
+  endAt = tcNumber buf pos get tcX p
+  put buf endAt 32
+  ret tcNumber buf add endAt 1 get tcY p
+end
+
+fn tcPath buf edit uchar * pos ulong axis ulong frame ulong to ulong
+  for i ulong 16
+    other = tcEdges axis i
+    if ge other 16
+      continue
+    end
+    put buf pos 77
+    pos = tcPoint buf add pos 1 tcCorner frame i
+    put buf pos 76
+    pos = tcPoint buf add pos 1 tcCorner frame other
+  end
+  ret pos
+end

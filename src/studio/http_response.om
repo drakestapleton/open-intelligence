@@ -1,0 +1,182 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text whOk "HTTP/1.1 200 OK"
+text whBad "HTTP/1.1 400 Bad Request"
+text whNo "HTTP/1.1 403 Forbidden"
+text whMissing "HTTP/1.1 404 Not Found"
+text whBusy "HTTP/1.1 409 Conflict"
+text whDown "HTTP/1.1 503 Service Unavailable"
+text whHeaders "Content-Type: "
+text whHtml "text/html; charset=utf-8"
+text whSse "text/event-stream; charset=utf-8"
+text whData "application/json; charset=utf-8"
+text whClose "Connection: close"
+text whCache "Cache-Control: no-store"
+text whNoScan "X-Content-Type-Options: nosniff"
+text whCsp "Content-Security-Policy: default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; img-src 'self'"
+note A no-referrer navigation can submit Origin: null even for the
+note local POST. Preserve same-origin forms while refusing null origins.
+text whRef "Referrer-Policy: same-origin"
+text whBlock "Cross-Origin-Resource-Policy: same-origin"
+text whFail "{\"error\":{\"message\":\""
+text whFailEnd "\",\"type\":\"invalid_request_error\",\"param\":null,\"code\":\"request_refused\"}}\n"
+text whReject "Invalid request or unsupported option."
+text whLocked "Sign in to Studio or supply a valid session key."
+text whAbsent "Unknown local endpoint."
+text whPolicy "This action is unavailable under the current pool policy."
+text whRetry "The selected worker is unavailable. No work was sent to another pool."
+text whBusyMsg "The profile or its signed history has changed. Reload and try again."
+global whStop ulong 1
+
+fn whBind to int
+  raw = osSocket true
+  if lt raw 0
+    ret -1
+  end
+  f = new uchar 4128 0
+  fd = int raw
+  addr = or loopIP weListenPort
+  netPut f addr
+  if whReuse fd
+    if osBind fd f
+      if and eq netLocal fd addr whListen fd
+        ret fd
+      end
+    end
+  end
+  rc = fclose fd
+  ret -1
+end
+
+note Read one complete message. Return 0 for preconnected browser
+note sockets with no request. Always close the socket after this response.
+fn whRead fd int b edit uchar 196608 h edit ulong 16 key view uchar 128 to int
+  p = ulong 0
+  top = ulong 8192
+  scan = ulong 3
+  endAt = add netNow 3000
+  if le osPoll fd 1 250 0
+    ret 0
+  end
+  put h 11 0
+  while lt p top bound 4096
+    now = netNow
+    if ge now endAt
+      ret -1
+    end
+    if le osPoll fd 1 sub endAt now 0
+      ret -1
+    end
+    n = read fd b p sub top p
+    if le n 0
+      if eq p 0
+        ret 0
+      end
+      ret -1
+    end
+    p = add p ulong n
+    if ne get h 11 0
+      continue
+    end
+    while lt scan p bound 8192
+      scan = add scan 1
+      if eq leRead b sub scan 4 4 0x0a0d0a0d
+        if not weHeaders part b 0 scan h key
+          ret -1
+        end
+        top = add scan get h 4
+        if gt p top
+          ret -1
+        end
+        break
+      end
+    end
+  end
+  if or eq get h 11 0 ne p top
+    ret -1
+  end
+  ret 1
+end
+
+fn whWrite fd int bytes view uchar * to void
+  if ne get whStop 0 0
+    ret
+  end
+  p = ulong 0
+  while lt p len bytes bound 196608
+    n = sub len bytes p
+    if gt n 4096
+      n = 4096
+    end
+    r = whSend fd part bytes p n
+    if or eq r -11 eq r -35
+      if gt osPoll fd 4 800 0
+        r = whSend fd part bytes p n
+      end
+    end
+    if or le r 0 gt r long n
+      put whStop 0 1
+      ret
+    end
+    p = add p ulong r
+  end
+end
+
+fn whBreak fd int to void
+  b = new uchar 2 0
+  put b 0 13
+  put b 1 10
+  whWrite fd b
+end
+
+fn whLine fd int s view uchar * to void
+  whWrite fd s
+  whBreak fd
+end
+
+fn whNum fd int n ulong to void
+  b = new uchar 20 0
+  p = ulong 20
+  while true bound 20
+    p = sub p 1
+    put b p uchar add 48 rem n 10
+    n = div n 10
+    if eq n 0
+      break
+    end
+  end
+  whWrite fd part b p sub 20 p
+end
+
+fn whHex fd int bytes view uchar * to void
+  h = new uchar 128 0
+  if gt len bytes 64
+    put whStop 0 1
+    ret
+  end
+  hexWrite h 0 bytes
+  whWrite fd part h 0 mul len bytes 2
+end
+
+fn whBegin fd int code view uchar * kind view uchar * to void
+  whLine fd code
+  whWrite fd whHeaders
+  whLine fd kind
+  whLine fd whClose
+  whLine fd whCache
+  whLine fd whNoScan
+  whLine fd whRef
+  whLine fd whBlock
+  whLine fd whCsp
+end
+
+fn whReply fd int code view uchar * kind view uchar * to void
+  whBegin fd code kind
+  whBreak fd
+end
+
+fn whError fd int code view uchar * msg view uchar * to void
+  whReply fd code whData
+  whWrite fd whFail
+  whWrite fd msg
+  whWrite fd whFailEnd
+end

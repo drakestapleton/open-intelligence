@@ -15,6 +15,9 @@ esac
 case "${2:-open-intelligence}" in
   open-intelligence) name=open-intelligence; main=src/main.om ;;
   guard-fixture) name=guard-fixture; main=src/main.om ;;
+  tray_macos) test "$arch" = a64macos || exit 64; name=$2; main=tests/$name.om ;;
+  tray_linux) test "$arch" != a64macos || exit 64; name=$2; main=tests/$name.om ;;
+  http_request|http_response|stream|chat_request|studio_score|tesseract) name=$2; main=tests/$name.om ;;
   acvp) name=acvp; main=tests/vectors/driver.om ;;
   socket_slot) name=socket_slot; main=tests/socket_slot.om ;;
   crypto|firewall|manifest|invite|admission|tile|wire|shard|worker|stage|tiny_hashes|program|arm|ocl|datagram|tunnel|opaque|broker|zeroip|ledger|guard|channel|capture) name=$2; main=tests/$name.om ;;
@@ -47,12 +50,15 @@ case "$name" in
   crypto|firewall|manifest|invite|admission) ;;
   datagram|tunnel|opaque|broker) network=yes; units="$units src/net.units" ;;
   zeroip) network=yes; units="$units src/net.units src/zeroip.units" ;;
-  guard|guard-fixture|ledger|channel|capture|open-intelligence)
+  guard|guard-fixture|ledger|channel|capture|open-intelligence|http_request|http_response|stream|chat_request|studio_score|tesseract|tray_macos|tray_linux)
     network=yes
     units="$units src/pipeline.units src/net.units src/zeroip.units src/channel.units src/ledger.units"
     if [ "$arch" = a64macos ]; then units="$units src/mac.units"
     else units="$units src/guard.units"; fi ;;
   *) units="$units src/pipeline.units" ;;
+esac
+case "$name" in
+  open-intelligence|guard-fixture|http_request|http_response|stream|chat_request|studio_score|tesseract|tray_macos|tray_linux) units="$units src/studio.units" ;;
 esac
 case "$driver/$name" in
   static/acvp)

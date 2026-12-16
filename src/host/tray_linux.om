@@ -1,0 +1,480 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text tiWatch "org.kde.StatusNotifierWatcher"
+text tiWatcher "/StatusNotifierWatcher"
+text tiItem "org.kde.StatusNotifierItem"
+text tiReg "RegisterStatusNotifierItem"
+text tiObj "/StatusNotifierItem"
+text tiProps "org.freedesktop.DBus.Properties"
+text tiSee "org.freedesktop.DBus.Introspectable"
+text tiIntrospect "Introspect"
+text tiPeer "org.freedesktop.DBus.Peer"
+text tiPing "Ping"
+text tiAll "GetAll"
+text tiGet "Get"
+text tiActivate "Activate"
+text tiIcon "IconName"
+text tiNewIcon "NewIcon"
+text tiNewTitle "NewTitle"
+text tiTitle "Title"
+text tiCategory "Category"
+text tiId "Id"
+text tiStatus "Status"
+text tiMenu "Menu"
+text tiNoMenu "/NO_DBUSMENU"
+text tiIsMenu "ItemIsMenu"
+text tiWin "WindowId"
+text tiKind "ApplicationStatus"
+text tiIdVal "open-intelligence"
+text tiActive "Active"
+text tiIdle "applications-system"
+text tiPlay "media-playback-start"
+text tiStop "media-playback-pause"
+text tiName1 "Open Intelligence · Pause sharing"
+text tiName2 "Open Intelligence · Resume sharing"
+text tiName0 "Open Intelligence · Choose a profile in Studio"
+text tiSS "ss"
+text tiS "s"
+text tiII "ii"
+text tiV "v"
+text tiO "o"
+text tiB "b"
+text tiU "u"
+text tiDict "a{sv}"
+text tiNo "org.freedesktop.DBus.Error.UnknownMethod"
+text tiBad "org.freedesktop.DBus.Error.InvalidArgs"
+text tiDenied "org.freedesktop.DBus.Error.Failed"
+text tiNone ""
+text tiXML "<node><interface name=\"org.kde.StatusNotifierItem\"><method name=\"Activate\"><arg type=\"i\" direction=\"in\"/><arg type=\"i\" direction=\"in\"/></method><signal name=\"NewIcon\"/><signal name=\"NewTitle\"/><property name=\"Category\" type=\"s\" access=\"read\"/><property name=\"Id\" type=\"s\" access=\"read\"/><property name=\"Title\" type=\"s\" access=\"read\"/><property name=\"Status\" type=\"s\" access=\"read\"/><property name=\"IconName\" type=\"s\" access=\"read\"/><property name=\"ItemIsMenu\" type=\"b\" access=\"read\"/><property name=\"Menu\" type=\"o\" access=\"read\"/><property name=\"WindowId\" type=\"u\" access=\"read\"/></interface><interface name=\"org.freedesktop.DBus.Properties\"><method name=\"GetAll\"><arg type=\"s\" direction=\"in\"/><arg type=\"a{sv}\" direction=\"out\"/></method><method name=\"Get\"><arg type=\"s\" direction=\"in\"/><arg type=\"s\" direction=\"in\"/><arg type=\"v\" direction=\"out\"/></method></interface><interface name=\"org.freedesktop.DBus.Introspectable\"><method name=\"Introspect\"><arg type=\"s\" direction=\"out\"/></method></interface><interface name=\"org.freedesktop.DBus.Peer\"><method name=\"Ping\"/></interface></node>"
+
+note A session-bus StatusNotifierItem. Send an object path so the KDE
+note watcher binds this item to the bus-assigned unique name. No service
+note owner, system-bus connection, subscription or desktop restart.
+global tiBus int 1
+
+fn tiSig b edit uchar * p ulong textSig view uchar * to ulong
+  if or eq p 0 gt len textSig 16
+    ret 0
+  end
+  if eq len textSig 0
+    ret p
+  end
+  pos = dbRound p
+  if gt add pos add 6 len textSig len b
+    ret 0
+  end
+  put b pos 8
+  put b add pos 1 1
+  put b add pos 2 103
+  put b add pos 3 0
+  put b add pos 4 uchar len textSig
+  copyTo b add pos 5 textSig
+  put b add add pos 5 len textSig 0
+  ret add pos add 6 len textSig
+end
+
+fn tiJoin fd int to bool
+  b = new uchar 512 0
+  h = dbHeader b tiWatch tiWatcher tiReg
+  p = tiSig b h tiS
+  n = dbString b dbRound p tiObj
+  if or eq p 0 eq n 0
+    ret false
+  end
+  ret dbSend fd b p sub n dbRound p
+end
+
+fn tiAccept fd int deadline long cfg view uchar 128 to bool
+  b = new uchar 4096 0
+  if eq dbReply fd b deadline 0
+    ret false
+  end
+  if ne leRead b 4 4 0
+    ret false
+  end
+  put tiBus 0 fd
+  trSetView cfg trState cfg
+  ret true
+end
+
+fn trInit cfg view uchar 128 to bool
+  put tiBus 0 -1
+  deadline = add monons 350000000
+  fd = dbUser deadline
+  if lt fd 0
+    ret false
+  end
+  if tiJoin fd
+    if tiAccept fd deadline cfg
+      ret true
+    end
+  end
+  r = fclose fd
+  ret false
+end
+
+fn trClose to void
+  if ge get tiBus 0 0
+    r = fclose get tiBus 0
+    put tiBus 0 -1
+  end
+end
+
+fn tiHeader b edit uchar * kind uchar to void
+  put b 0 108
+  put b 1 kind
+  put b 2 1
+  put b 3 1
+  serial = add get dbSerial 0 1
+  if ge serial 4294967296
+    serial = 1
+  end
+  put dbSerial 0 serial
+  leWrite b 8 4 serial
+end
+
+fn tiSignal fd int event view uchar * to bool
+  b = new uchar 384 0
+  tiHeader b 4
+  p = dbField b 16 1 tiObj
+  p = dbField b p 2 tiItem
+  p = dbField b p 3 event
+  ret dbSend fd b p 0
+end
+
+fn tiNotice fd int cfg view uchar 128 to bool
+  trSetView cfg trState cfg
+  if not tiSignal fd tiNewIcon
+    ret false
+  end
+  ret tiSignal fd tiNewTitle
+end
+
+note Store offsets of validated fields, never interior pointers. Reject
+note repeated header codes and bad lengths before forming a slice.
+fn tiParse b view uchar * h edit ulong 32 to bool
+  if lt len b 16
+    ret false
+  end
+  if or ne get b 1 1 eq leRead b 8 4 0
+    ret false
+  end
+  stop = add 16 leRead b 12 4
+  if or gt dbRound stop len b ne add dbRound stop leRead b 4 4 len b
+    ret false
+  end
+  pos = ulong 16
+  while lt pos stop bound 16
+    if gt add pos 4 stop
+      ret false
+    end
+    tag = ulong get b pos
+    if or eq tag 0 gt tag 9
+      ret false
+    end
+    if or ne get h tag 0 ne get b add pos 1 1
+      ret false
+    end
+    kind = get b add pos 2
+    if ne get b add pos 3 0
+      ret false
+    end
+    pos = add pos 4
+    if eq tag 8
+      if or ne kind 103 ge pos stop
+        ret false
+      end
+      n = ulong get b pos
+      pos = add pos 1
+      put h tag pos
+      put h add tag 12 n
+      pos = add pos n
+    else
+      if gt add pos 4 stop
+        ret false
+      end
+      n = leRead b pos 4
+      pos = add pos 4
+      if eq tag 9
+        if or ne kind 117 ne n 0
+          ret false
+        end
+        put h tag pos
+        pos = dbRound pos
+        continue
+      end
+      if eq tag 1
+        if ne kind 111
+          ret false
+        end
+      else
+        if ne kind 115
+          ret false
+        end
+      end
+      put h tag pos
+      put h add tag 12 n
+      pos = add pos n
+    end
+    if ge pos stop
+      ret false
+    end
+    if ne get b pos 0
+      ret false
+    end
+    pos = dbRound add pos 1
+  end
+  if or ne pos dbRound stop lt get h 19 3
+    ret false
+  end
+  if or ge get h 7 len b gt get h 19 255
+    ret false
+  end
+  ret eq get b get h 7 58
+end
+
+fn tiTag b view uchar * h view ulong 32 tag ulong term view uchar * to bool
+  ret same part b get h tag get h add tag 12 term
+end
+
+fn tiReturn b edit uchar 2048 target view uchar * reply ulong errorName view uchar * sig view uchar * to ulong
+  tiHeader b 2
+  put b 16 5
+  put b 17 1
+  put b 18 117
+  put b 19 0
+  leWrite b 20 4 reply
+  p = dbField b 24 6 target
+  if gt len errorName 0
+    put b 1 3
+    p = dbField b p 4 errorName
+  end
+  ret tiSig b p sig
+end
+
+fn tiRespond fd int req view uchar * h view ulong 32 err view uchar * msg view uchar * to bool
+  if ne and get req 2 1 0
+    ret true
+  end
+  b = new uchar 2048 0
+  serial = leRead req 8 4
+  if eq len msg 0
+    p = tiReturn b part req get h 7 get h 19 serial err tiNone
+    ret dbSend fd b p 0
+  end
+  p = tiReturn b part req get h 7 get h 19 serial err tiS
+  n = dbString b dbRound p msg
+  if or eq p 0 eq n 0
+    ret false
+  end
+  ret dbSend fd b p sub n dbRound p
+end
+
+fn tiFour n ulong to ulong
+  ret and add n 3 not ulong 3
+end
+
+fn tiValue b edit uchar * pos ulong kind uchar val view uchar * to ulong
+  if gt add pos 12 len b
+    ret 0
+  end
+  put b pos 1
+  put b add pos 1 kind
+  put b add pos 2 0
+  p = tiFour add pos 3
+  if or eq kind 117 eq kind 98
+    leWrite b p 4 0
+    ret add p 4
+  end
+  ret dbString b p val
+end
+
+fn tiFormat b edit uchar * pos ulong name view uchar * state ulong to ulong
+  if same name tiId
+    ret tiValue b pos 115 tiIdVal
+  end
+  if same name tiCategory
+    ret tiValue b pos 115 tiKind
+  end
+  if same name tiStatus
+    ret tiValue b pos 115 tiActive
+  end
+  if same name tiTitle
+    if eq state 0
+      ret tiValue b pos 115 tiName0
+    end
+    if eq state 2
+      ret tiValue b pos 115 tiName2
+    end
+    ret tiValue b pos 115 tiName1
+  end
+  if same name tiIcon
+    if eq state 0
+      ret tiValue b pos 115 tiIdle
+    end
+    if eq state 2
+      ret tiValue b pos 115 tiPlay
+    end
+    ret tiValue b pos 115 tiStop
+  end
+  if same name tiIsMenu
+    ret tiValue b pos 98 tiNone
+  end
+  if same name tiMenu
+    ret tiValue b pos 111 tiNoMenu
+  end
+  if same name tiWin
+    ret tiValue b pos 117 tiNone
+  end
+  ret 0
+end
+
+fn tiPair b edit uchar * pos ulong name view uchar * state ulong to ulong
+  if eq pos 0
+    ret 0
+  end
+  p = dbString b dbRound pos name
+  if eq p 0
+    ret 0
+  end
+  ret tiFormat b p name state
+end
+
+fn tiList b edit uchar * pos ulong state ulong to ulong
+  p = tiPair b add pos 8 tiCategory state
+  p = tiPair b p tiId state
+  p = tiPair b p tiTitle state
+  p = tiPair b p tiStatus state
+  p = tiPair b p tiIcon state
+  p = tiPair b p tiMenu state
+  p = tiPair b p tiIsMenu state
+  p = tiPair b p tiWin state
+  if eq p 0
+    ret 0
+  end
+  leWrite b pos 4 sub p add pos 8
+  ret p
+end
+
+fn tiQuery fd int req view uchar * h view ulong 32 name view uchar * to bool
+  b = new uchar 2048 0
+  serial = leRead req 8 4
+  state = get trVisible 0
+  if eq len name 0
+    p = tiReturn b part req get h 7 get h 19 serial tiNone tiDict
+    n = tiList b dbRound p state
+    if or eq p 0 eq n 0
+      ret false
+    end
+    ret dbSend fd b p sub n dbRound p
+  end
+  p = tiReturn b part req get h 7 get h 19 serial tiNone tiV
+  n = tiFormat b dbRound p name state
+  if or eq p 0 eq n 0
+    ret tiRespond fd req h tiBad tiNone
+  end
+  ret dbSend fd b p sub n dbRound p
+end
+
+fn tiProperty fd int req view uchar * h view ulong 32 start ulong to bool
+  if gt add start 5 len req
+    ret tiRespond fd req h tiBad tiNone
+  end
+  n = leRead req start 4
+  pos = add start 4
+  if ge add pos n len req
+    ret tiRespond fd req h tiBad tiNone
+  end
+  if or not same part req pos n tiItem ne get req add pos n 0
+    ret tiRespond fd req h tiBad tiNone
+  end
+  pos = add pos add n 1
+  if tiTag req h 3 tiAll
+    if and tiTag req h 8 tiS eq pos len req
+      ret tiQuery fd req h tiNone
+    end
+    ret tiRespond fd req h tiBad tiNone
+  end
+  pos = tiFour pos
+  if or not tiTag req h 8 tiSS gt add pos 5 len req
+    ret tiRespond fd req h tiBad tiNone
+  end
+  n = leRead req pos 4
+  pos = add pos 4
+  if or eq n 0 ne add pos add n 1 len req
+    ret tiRespond fd req h tiBad tiNone
+  end
+  if ne get req add pos n 0
+    ret tiRespond fd req h tiBad tiNone
+  end
+  ret tiQuery fd req h part req pos n
+end
+
+fn tiHandle fd int cfg view uchar 128 req view uchar * to bool
+  h = new ulong 32 0
+  if not tiParse req h
+    ret false
+  end
+  if not tiTag req h 1 tiObj
+    ret tiRespond fd req h tiNo tiNone
+  end
+  size = leRead req 4 4
+  if and tiTag req h 2 tiItem tiTag req h 3 tiActivate
+    if or ne size 8 not tiTag req h 8 tiII
+      ret tiRespond fd req h tiBad tiNone
+    end
+    rc = trPress cfg
+    if ne rc 0
+      ret tiRespond fd req h tiDenied tiNone
+    end
+    if not tiRespond fd req h tiNone tiNone
+      ret false
+    end
+    ret tiNotice fd cfg
+  end
+  if tiTag req h 2 tiProps
+    if or tiTag req h 3 tiGet tiTag req h 3 tiAll
+      ret tiProperty fd req h sub len req size
+    end
+  end
+  if eq size 0
+    if and tiTag req h 2 tiSee tiTag req h 3 tiIntrospect
+      ret tiRespond fd req h tiNone tiXML
+    end
+    if and tiTag req h 2 tiPeer tiTag req h 3 tiPing
+      ret tiRespond fd req h tiNone tiNone
+    end
+  end
+  ret tiRespond fd req h tiNo tiNone
+end
+
+fn trPump cfg view uchar 128 to bool
+  fd = get tiBus 0
+  if lt fd 0
+    ret false
+  end
+  if trChanged cfg
+    if not tiNotice fd cfg
+      ret false
+    end
+  end
+  b = new uchar 8192 0
+  for i ulong 8
+    event = osPoll fd 1 0
+    if eq event 0
+      break
+    end
+    if lt event 0
+      ret false
+    end
+    pos = dbReceive fd b add monons 30000000
+    if eq pos 0
+      ret false
+    end
+    if eq get b 1 1
+      if not tiHandle fd cfg part b 0 add pos leRead b 4 4
+        ret false
+      end
+    end
+  end
+  ret true
+end

@@ -1,0 +1,193 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text snFront "<div class=\"scene\"><input class=\"motion-choice\" type=\"checkbox\" id=\"motion\" aria-label=\"Hold the tesseract still\"><div class=\"vault\"><svg class=\"cosmos\" aria-hidden=\"true\" viewBox=\"0 0 5200 4600\" fill=\"none\"><defs><radialGradient id=\"aura\"><stop stop-color=\"currentColor\" stop-opacity=\".72\"/><stop offset=\".32\" stop-color=\"currentColor\" stop-opacity=\".22\"/><stop offset=\"1\" stop-color=\"currentColor\" stop-opacity=\"0\"/></radialGradient><radialGradient id=\"shade\"><stop stop-color=\"currentColor\" stop-opacity=\".1\"/><stop offset=\".64\" stop-color=\"currentColor\" stop-opacity=\".02\"/><stop offset=\"1\" stop-color=\"currentColor\" stop-opacity=\"0\"/></radialGradient></defs><circle class=\"shade\" cx=\"2600\" cy=\"2300\" r=\"2250\"/><g class=\"sky\"><path d=\""
+text snDusk "\"/><path class=\"bright\" d=\""
+text snSkyEnd "\"/></g><g class=\"globe\" transform=\"rotate(-12 2600 2300)\">"
+text snBand "<ellipse cx=\"2600\" cy=\""
+text snRx "\" rx=\""
+text snRy "\" ry=\""
+text snBandEnd "\"/>"
+text snHalo "</g><g class=\"orbits\"><circle cx=\"2600\" cy=\"2300\" r=\"1740\"/><ellipse cx=\"2600\" cy=\"2300\" rx=\"2120\" ry=\"712\" transform=\"rotate(-19 2600 2300)\"/><ellipse cx=\"2600\" cy=\"2300\" rx=\"1910\" ry=\"895\" transform=\"rotate(26 2600 2300)\"/><ellipse cx=\"2600\" cy=\"2300\" rx=\"1920\" ry=\"570\" transform=\"rotate(68 2600 2300)\"/></g>"
+text snStill "<g class=\"frozen\">"
+text snSpin "<g class=\"spinning\">"
+text snStop "</g>"
+text snLine "<path class=\"axis a"
+text snLineD "\" d=\""
+text snLineOpen "\">"
+text snLineMove "<animate attributeName=\"d\" dur=\"36s\" repeatCount=\"indefinite\" values=\""
+text snLineStop "</path>"
+text snBeacon "<g class=\"beacon r"
+text snNode "\" transform=\"translate("
+text snNodeEnd ")\">"
+text snNodeMove "<animateTransform attributeName=\"transform\" type=\"translate\" dur=\"36s\" repeatCount=\"indefinite\" values=\""
+text snClose "\"/>"
+text snDot "<circle r=\"118\" class=\"spark\"/><circle r=\"21\" fill=\"currentColor\"/><circle r=\"9\" class=\"core\"/></g>"
+text snPoint "<g class=\"point p"
+text snAnchor "<circle r=\"196\" class=\"spark\"/><circle r=\"88\" class=\"rim\"/><circle r=\"48\" fill=\"currentColor\"/></g>"
+text snTail "</svg>"
+text snControl "</div><label class=\"rotate\" for=\"motion\"><span>Pause rotation</span><span>Resume rotation</span></label></div>"
+text snMissing "<p>The tesseract could not be drawn.</p>"
+text snBeamPrefix "<path class=\"route r"
+
+note The sphere is only a backdrop. Only the three anchor points name
+note real pipeline stages. No network membership is inferred from a vertex.
+fn snStars fd int count ulong seed uint to void
+  b = new uchar 16384 0
+  pos = ulong 0
+  for step ulong count bound 1280
+    seed = tinyStep seed
+    x = add 375 rem ulong seed 4450
+    seed = tinyStep seed
+    y = add 75 rem ulong seed 4450
+    dx = sub x 2600
+    dy = sub y 2300
+    if gt add mul dx dx mul dy dy 4950625
+      continue
+    end
+    put b pos 77
+    pos = tcNumber b add pos 1 x
+    put b pos 32
+    pos = tcNumber b add pos 1 y
+    put b pos 104
+    put b add pos 1 49
+    pos = add pos 2
+  end
+  whWrite fd part b 0 pos
+end
+
+fn snGlobe fd int to void
+  whWrite fd snFront
+  snStars fd 1200 719
+  whWrite fd snDusk
+  snStars fd 220 941
+  whWrite fd snSkyEnd
+  for step ulong 19
+    a = div mul sub f64 step 9.0f64 PT_TWO_PI 40.0f64
+    y = add 2300.0f64 mul 1740.0f64 pt_sin a
+    x = mul 1740.0f64 pt_cos a
+    whWrite fd snBand
+    whNum fd ulong y
+    whWrite fd snRx
+    whNum fd ulong x
+    whWrite fd snRy
+    whNum fd ulong mul 0.154f64 x
+    whWrite fd snBandEnd
+  end
+  whWrite fd snHalo
+end
+
+fn snPin b edit uchar * pos ulong leg ulong to ulong
+  if eq leg 0
+    pos = tcNumber b pos 1100
+    put b pos 32
+    ret tcNumber b add pos 1 1150
+  end
+  if eq leg 1
+    pos = tcNumber b pos 4100
+    put b pos 32
+    ret tcNumber b add pos 1 1150
+  end
+  pos = tcNumber b pos 2600
+  put b pos 32
+  ret tcNumber b add pos 1 4120
+end
+
+fn snBeam b edit uchar * pos ulong leg ulong frame ulong to ulong
+  put b pos 77
+  pos = snPin b add pos 1 leg
+  put b pos 76
+  corner = ulong 0
+  if eq leg 1
+    corner = 9
+  end
+  if eq leg 2
+    corner = 15
+  end
+  ret tcPoint b add pos 1 tcCorner frame corner
+end
+
+fn snDraw b edit uchar * pos ulong item ulong frame ulong to ulong
+  if lt item 4
+    ret tcPath b pos item frame
+  end
+  if lt item 7
+    ret snBeam b pos sub item 4 frame
+  end
+  ret tcPoint b pos tcCorner frame sub item 7
+end
+
+fn snShape fd int item ulong motion bool to void
+  b = new uchar 16384 0
+  if lt item 7
+    if lt item 4
+      whWrite fd snLine
+      whNum fd item
+    else
+      whWrite fd snBeamPrefix
+      whNum fd sub item 4
+    end
+    whWrite fd snLineD
+  else
+    whWrite fd snPoint
+    whNum fd rem sub item 7 4
+    whWrite fd snNode
+  end
+  n = snDraw b 0 item 0
+  whWrite fd part b 0 n
+  if lt item 7
+    whWrite fd snLineOpen
+  else
+    whWrite fd snNodeEnd
+  end
+  if motion
+    if lt item 7
+      whWrite fd snLineMove
+    else
+      whWrite fd snNodeMove
+    end
+    n = ulong 0
+    for frame ulong 97
+      if ne frame 0
+        put b n 59
+        n = add n 1
+      end
+      n = snDraw b n item frame
+    end
+    whWrite fd part b 0 n
+    whWrite fd snClose
+  end
+  if lt item 7
+    whWrite fd snLineStop
+  else
+    whWrite fd snDot
+  end
+end
+
+fn snScene fd int to bool
+  if not tcBuild
+    whWrite fd snMissing
+    ret false
+  end
+  snGlobe fd
+  whWrite fd snStill
+  for i ulong 23
+    snShape fd i false
+  end
+  whWrite fd snStop
+  whWrite fd snSpin
+  for i ulong 23
+    snShape fd i true
+  end
+  whWrite fd snStop
+  p = new uchar 12 0
+  for i ulong 3
+    whWrite fd snBeacon
+    whNum fd i
+    whWrite fd snNode
+    n = snPin p 0 i
+    whWrite fd part p 0 n
+    whWrite fd snNodeEnd
+    whWrite fd snAnchor
+  end
+  whWrite fd snTail
+  ret true
+end

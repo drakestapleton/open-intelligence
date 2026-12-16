@@ -2,3 +2,6 @@ src/host/bus_linux.om
 src/host/sense_linux.om
 src/host/guard_inputs.om
 src/meter/idle_guard.om
+src/studio/web_linux.om
+src/host/tray_core.om
+src/host/tray_linux.om

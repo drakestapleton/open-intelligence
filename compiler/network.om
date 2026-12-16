@@ -5,6 +5,7 @@ note The program can select only the operations emitted below. All addresses
 note derive from one fixed 4,128-byte array and every variable extent is checked.
 text nsA64Hash "14082167b23a23f5f9c8a4b99e86dfc36576d2be7fa1b62a3cc805ffe15bde56"
 text nsX64Hash "0807b81081675c9a4b411c8a53553db3d0e00fe7ba613650c31da47db6532155"
+text nsCompactHash "763251430236bbe708d7439b48fa79cccf482c615fc0f80fa6862866c631dc6c"
 
 fn nlCall mac bool code ulong to void
   if mac
@@ -144,9 +145,15 @@ end
 
 note x86-64 OM-2 passes the operation and byte array at -8, -16 relative
 note to the caller frame. Only sendto and recvfrom are missing from Linux.
-fn nlX86 to void
-  nlWord 0xf8458b48
-  nlWord 0xf0758b48
+fn nlX86 compact bool to void
+  if compact
+    note Arguments at RSP+8 and RSP+16 after CALL. No frame has been pushed.
+    nlBytes 5 0x0824448b48
+    nlBytes 5 0x1024748b48
+  else
+    nlWord 0xf8458b48
+    nlWord 0xf0758b48
+  end
   nlBytes 2 0x3e8b
   nlBytes 3 0x04568b
   nlBytes 2 0xfa81
@@ -195,8 +202,13 @@ fn main to int
     nlNeed or eq nlLoad 18 2 183 eq nlLoad 18 2 62
   end
   if and not mac eq nlLoad 18 2 62
-    slot = nlFind n 6636 0x48e5894855eb8949 nsX64Hash
-    nlX86
+    compact = eq nlLoad sub n 10 4 0xb8c78948
+    if compact
+      slot = nlFind n 4497 0x48e5894855eb8949 nsCompactHash
+    else
+      full = nlFind n 6636 0x48e5894855eb8949 nsX64Hash
+    end
+    nlX86 compact
   else
     entry = nlFind n 800 0xf2aa8602d2860622 nsA64Hash
     nlNeed eq and entry 3 0

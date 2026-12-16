@@ -10,6 +10,7 @@ fn main to int
     say ldHelp
     say lhHelp
     say igHelp
+    say wsHelp
     ret 0
   end
   if optIs 1 cmdHelp
@@ -21,7 +22,14 @@ fn main to int
     say ldHelp
     say lhHelp
     say igHelp
+    say wsHelp
     ret 0
+  end
+  if optIs 1 waStudio
+    ret report wsRun
+  end
+  if optIs 1 wsTray
+    ret report wsTrayRun
   end
   if or optIs 1 sealName optIs 1 sealVerify
     ret report sealCli

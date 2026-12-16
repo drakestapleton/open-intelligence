@@ -1,0 +1,78 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note One presentation per process. State 0 is unconfigured, 1 allows
+note participation subject to the idle guard, 2 is an operator hold.
+note Reject a click if its displayed profile or hold has since changed.
+global trDisplayed uchar 41
+global trVisible ulong 2
+text trStudio "Open Intelligence"
+text trPick "Choose a profile in Studio to enable pause and resume."
+text trPause "Pause sharing"
+text trResume "Resume sharing"
+text trError "Could not change sharing. Check the profile and its hold file.\n"
+text trMissing "Desktop tray unavailable. Use the Studio or CLI pause control.\n"
+text trAttached "Local sharing control ready.\n"
+text trOff "Sharing paused.\n"
+text trOn "Manual hold released. Resource checks still apply.\n"
+
+fn trState cfg view uchar 128 to ulong
+  n = ulong get cfg 0
+  if or eq n 0 gt n 40
+    ret 0
+  end
+  if igHeld part cfg 1 n
+    ret 2
+  end
+  ret 1
+end
+
+fn trMatches cfg view uchar 128 to bool
+  n = ulong get cfg 0
+  if or gt n 40 ne get trDisplayed 0 get cfg 0
+    ret false
+  end
+  ret same part trDisplayed 1 n part cfg 1 n
+end
+
+fn trSetView cfg view uchar 128 state ulong to void
+  n = ulong get cfg 0
+  if le n 40
+    for i ulong add n 1 bound 41
+      put trDisplayed i get cfg i
+    end
+  end
+  put trVisible 0 state
+  put trVisible 1 add netNow 180
+end
+
+fn trChanged cfg view uchar 128 to bool
+  if not trMatches cfg
+    ret true
+  end
+  if lt netNow get trVisible 1
+    ret false
+  end
+  put trVisible 1 add netNow 180
+  ret ne trState cfg get trVisible 0
+end
+
+fn trPress cfg view uchar 128 to int
+  n = ulong get cfg 0
+  if or eq n 0 gt n 40
+    ret 64
+  end
+  state = trState cfg
+  if or not trMatches cfg ne state get trVisible 0
+    ret 74
+  end
+  rc = igSet part cfg 1 n eq state 1
+  if or ne rc 0 eq state trState cfg
+    loggedError = sendAllBytes 2 trError
+    ret 73
+  end
+  if eq state 1
+    loggedPause = sendAllBytes 2 trOff
+  else
+    loggedResume = sendAllBytes 2 trOn
+  end
+  ret 0
+end

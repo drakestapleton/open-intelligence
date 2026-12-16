@@ -1,0 +1,51 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text mtPass "PASS AppKit status item and two NSButton actions\n"
+text mtOpen "Status item active\n"
+text mtWho "owner"
+fn mtClick cfg view uchar 128 to bool
+  p = maCall get maLib 4 0 0 0 0
+  r = tmTell get tmObjects 3 tmClicked 0 0
+  v = maSend get tmObjects 3 get tmObjects 8 0 0
+  d = maCall get maLib 5 p 0 0 0
+  if ne v 1
+    ret false
+  end
+  ret trPump cfg
+end
+fn main to int
+  cfg = new uchar 128 0
+  put cfg 0 5
+  copyTo cfg 1 mtWho
+  if gt argcnt 1
+    put cfg 0 0
+    ret trPress cfg
+  end
+  if ne trState cfg 1
+    ret 71
+  end
+  if not trInit cfg
+    ret 69
+  end
+  say mtOpen
+  for i ulong 28
+    if not trPump cfg
+      ret 7
+    end
+    delay = sleepns 16000000
+  end
+  if not mtClick cfg
+    ret 1
+  end
+  if ne trState cfg 2
+    ret 2
+  end
+  if not mtClick cfg
+    ret 3
+  end
+  if ne trState cfg 1
+    ret 4
+  end
+  trClose
+  say mtPass
+  ret 0
+end

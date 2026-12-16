@@ -1,0 +1,56 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text tcReport "PASS AIEN 16 vertices, four axes, 32 edges, 96 frames, closure and viewport\n"
+fn main to int
+  if gt argcnt 1
+    if not tcFrame TC_STEPS 0
+      ret 61
+    end
+    ret 1
+  end
+  if not tcBuild
+    ret 2
+  end
+  hits = new ulong 16 0
+  edges = ulong 0
+  x = new uchar 20480 0
+  y = new uchar 20480 0
+  for axis ulong 4
+    for i ulong 16
+      j = tcEdges axis i
+      if lt j 16
+        if or le j i ne xor j i shl ulong 1 axis
+          ret 3
+        end
+        put hits i add get hits i 1
+        put hits j add get hits j 1
+        edges = add edges 1
+      end
+    end
+    a = tcPath x 0 axis 0
+    b = tcPath y 0 axis TC_STEPS
+    if or eq a 0 not same part x 0 a part y 0 b
+      ret 4
+    end
+  end
+  if ne edges 32
+    ret 5
+  end
+  for i ulong 16
+    if ne get hits i 4
+      ret 6
+    end
+    if eq get tcX i get tcX add i 16
+      if eq get tcY i get tcY add i 16
+        ret 7
+      end
+    end
+  end
+  if ge tcEdges 4 0 17
+    ret 8
+  end
+  if ne tcEdges 4 0 16
+    ret 9
+  end
+  say tcReport
+  ret 0
+end

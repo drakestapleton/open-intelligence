@@ -17,7 +17,7 @@ if [ "$arch" = x86linux ]; then
   export OI_EMULATOR
 fi
 stage=${2:-all}
-case "$stage" in all|1|2|3|3-units|3-transport|3-private|3-stock|4|4-host|4-units|4-earn|4-fraud|4-yield|4-race|4-chips) ;; *) exit 64 ;; esac
+case "$stage" in all|1|2|3|3-units|3-transport|3-private|3-stock|4|4-host|4-units|4-earn|4-fraud|4-yield|4-race|4-chips|5|5-app|5-units|5-tray|5-web|5-split) ;; *) exit 64 ;; esac
 if [ "$stage" = all ] || [ "$stage" = 1 ]; then
 for unit in crypto firewall manifest invite admission open-intelligence; do
   scripts/build.sh "$arch" "$unit"
@@ -82,4 +82,7 @@ case "$stage" in
   all|4) for group in earn fraud yield race chips; do timeout -k 4 89 tests/meter.sh "$d/open-intelligence" "$group"; done ;;
   4-host|4-units) ;;
   4-*) timeout -k 4 89 tests/meter.sh "$d/open-intelligence" "${stage#4-}" ;;
+esac
+case "$stage" in
+  all|5|5-app|5-units|5-tray|5-web|5-split) scripts/studio.sh "$arch" "$stage" ;;
 esac

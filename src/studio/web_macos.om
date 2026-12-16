@@ -1,0 +1,38 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Darwin TCP via the same pinned network slot as UDP and the relay.
+fn whReuse fd int to bool
+  f = new uchar 4128 0
+  leWrite f 0 4 ulong fd
+  leWrite f 28 4 1
+  ret eq nsPrimitive 14 f 0
+end
+fn whListen fd int to bool
+  f = new uchar 4128 0
+  leWrite f 0 4 ulong fd
+  ret eq nsPrimitive 8 f 0
+end
+fn whAccept fd int to long
+  f = new uchar 4128 0
+  leWrite f 0 4 ulong fd
+  conn = nsPrimitive 9 f
+  if lt conn 0
+    ret conn
+  end
+  leWrite f 0 4 ulong conn
+  leWrite f 28 4 1
+  if ne nsPrimitive 15 f 0
+    rc = fclose int conn
+    ret -1
+  end
+  ret conn
+end
+fn whSend fd int bytes view uchar * to long
+  if gt len bytes 4096
+    ret -1
+  end
+  f = new uchar 4128 0
+  leWrite f 0 4 ulong fd
+  leWrite f 4 4 len bytes
+  copyTo f 32 bytes
+  ret nsPrimitive 11 f
+end

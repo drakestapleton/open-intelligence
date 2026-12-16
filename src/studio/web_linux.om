@@ -1,0 +1,17 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Use only the Linux socket builtins of the pinned seed. sendmsg
+note adds MSG_NOSIGNAL and permits MSG_DONTWAIT.
+fn whReuse fd int to bool
+  b = new uchar 4 0
+  put b 0 1
+  ret eq sockopt fd 1 2 b 0 4 0
+end
+fn whListen fd int to bool
+  ret eq listen fd 16 0
+end
+fn whAccept fd int to long
+  ret accept fd 0
+end
+fn whSend fd int bytes view uchar * to long
+  ret sendmsg fd bytes 0 len bytes 64
+end

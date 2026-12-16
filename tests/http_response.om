@@ -1,0 +1,47 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text htReady "loopback ready\n"
+text htBody "{\"ok\":true}\n"
+fn main to int
+  n = ulong argcnt
+  if ge n 3
+    if not optIs 1 wsPort
+      ret 64
+    end
+    if not weSelect optNum 2 65535
+      ret 64
+    end
+    n = sub n 2
+  end
+  if gt n 1
+    returnCode = whBind
+    if ge returnCode 0
+      r = fclose returnCode
+      ret 1
+    end
+    ret 61
+  end
+  fd = whBind
+  if lt fd 0
+    ret 69
+  end
+  key = new uchar 128 65
+  h = new ulong 16 0
+  b = new uchar 196608 0
+  say htReady
+  if le osPoll fd 1 8000 0
+    ret 75
+  end
+  raw = whAccept fd
+  if lt raw 0
+    ret 75
+  end
+  c = int raw
+  if ne whRead c b h key 1
+    ret 74
+  end
+  whReply c whOk whData
+  whWrite c htBody
+  rc = fclose c
+  rc = fclose fd
+  ret int get whStop 0
+end

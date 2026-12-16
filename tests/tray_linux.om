@@ -1,0 +1,154 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Runs only on a private bus under a separate QA directory. Connection
+note one is the actual tray. Connection two is a minimal watcher oracle.
+text ttRequest "RequestName"
+text ttSig "su"
+text ttReady "PASS watcher received RegisterStatusNotifierItem\n"
+text ttDone "PASS native StatusNotifierItem on the private bus\n"
+text ttPath "bus"
+text ttOwner "owner"
+text ttOwner2 "other"
+text ttWatch ":1.0"
+
+fn ttReserve fd int to bool
+  b = new uchar 1024 0
+  p = dbHeader b dbDaemon dbPath ttRequest
+  h = tiSig b p ttSig
+  n = dbString b dbRound h tiWatch
+  endPos = add tiFour n 4
+  if not dbSend fd b h sub endPos dbRound h
+    ret false
+  end
+  off = dbReply fd b add monons 1000000000
+  if eq off 0
+    ret false
+  end
+  if ne leRead b 4 4 4
+    ret false
+  end
+  ret eq leRead b off 4 1
+end
+
+fn ttAnswer fd int to bool
+  b = new uchar 4096 0
+  h = new ulong 32 0
+  off = dbReceive fd b add monons 1000000000
+  if eq off 0
+    ret false
+  end
+  n = leRead b 4 4
+  if not tiParse part b 0 add off n h
+    ret false
+  end
+  if not and tiTag b h 1 tiWatcher tiTag b h 2 tiWatch
+    ret false
+  end
+  if not and tiTag b h 3 tiReg tiTag b h 8 tiS
+    ret false
+  end
+  if not tiTag b h 7 ttWatch
+    ret false
+  end
+  if ne n add len tiObj 5
+    ret false
+  end
+  if or not same part b add off 4 len tiObj tiObj ne leRead b off 4 len tiObj
+    ret false
+  end
+  serial = get dbSerial 0
+  ok = tiRespond fd b h tiNone tiNone
+  put dbSerial 0 serial
+  ret ok
+end
+
+fn ttNegative to int
+  b = new uchar 384 0
+  h = new ulong 32 0
+  p = dbHeader b tiItem tiObj tiActivate
+  if eq p 0
+    ret 6
+  end
+  leWrite b 12 4 sub p 16
+  leWrite b 20 4 4294967295
+  if tiParse part b 0 dbRound p h
+    ret 7
+  end
+  ret 61
+end
+
+fn main to int
+  if gt argcnt 1
+    ret ttNegative
+  end
+  cfg = new uchar 128 0
+  if not wcUse cfg ttOwner
+    ret 10
+  end
+  alt = new uchar 128 0
+  if not wcUse alt ttOwner2
+    ret 11
+  end
+  trSetView cfg 1
+  if ne trPress alt 74
+    ret 12
+  end
+  if ne trState cfg 1
+    ret 13
+  end
+  if ne igSet ttOwner true 0
+    ret 14
+  end
+  if ne trPress cfg 74
+    ret 15
+  end
+  if ne trState cfg 2
+    ret 16
+  end
+  if ne igSet ttOwner false 0
+    ret 17
+  end
+  fd = dbStartAt ttPath add monons 1000000000
+  if lt fd 0
+    ret 21
+  end
+  oracle = dbStartAt ttPath add monons 1000000000
+  if lt oracle 0
+    ret 22
+  end
+  if not ttReserve oracle
+    ret 23
+  end
+  if not tiJoin fd
+    ret 24
+  end
+  if not ttAnswer oracle
+    ret 25
+  end
+  if not tiAccept fd add monons 1000000000 cfg
+    ret 26
+  end
+  say ttReady
+  hits = ulong 0
+  last = ulong 1
+  for i ulong 2100
+    if not trPump cfg
+      ret 27
+    end
+    now = get trVisible 0
+    if ne now last
+      hits = add hits 1
+      last = now
+    end
+    if eq hits 2
+      break
+    end
+    rest = sleepns 8000000
+  end
+  trClose
+  c = fclose oracle
+  if or ne hits 2 ne trState cfg 1
+    ret 28
+  end
+  say ttDone
+  ret 0
+end

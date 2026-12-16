@@ -1,0 +1,404 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text upTitle "Pools"
+text upCaption "Choose who can work with you and where each stage runs."
+text upDraft "Local only"
+text upStage "Private pool"
+text upNew "<section class=\"si-card\"><div><span class=\"eyebrow\">Start a private pool</span><h2>Create a pool</h2></div><p>Start with invite-only access, free sharing and public overflow off. Your signing key stays on this computer.</p>"
+text upCreate "Create pool"
+text upJoinStart "<section class=\"si-card\"><h2>Join a pool</h2><p>Create a device profile and give its public key to the pool owner. Paste the invitation they send back.</p>"
+text upMake "Create device"
+text upOpen "<section class=\"si-card\"><h2>Open a profile</h2><p>Use a profile saved in this Studio folder.</p>"
+text upUse "Open profile"
+text upFields "<div class=\"fields\">"
+text upButtonEnd "</button></div></form>"
+text upEndFields "</div></form>"
+text upMore "<details><summary>Create, join or open another pool</summary><div class=\"stack\">"
+text upDone "</div></details>"
+text upCurrent "<section class=\"si-card\"><div class=\"between\"><h2>"
+text upNameEnd "</h2><span class=\"chip\">"
+text upOwner "Owner"
+text upMember "Member"
+text upAdmin "Co-admin"
+text upWaiting "Device"
+text upEndHead "</span></div>"
+text upOwnKey "<p>Your public key</p>"
+text upPoolKey "<p>Pool key</p>"
+text upDetails "<dl><dt>Signed epoch</dt><dd>"
+text upMemberCount "</dd><dt>Members</dt><dd>"
+text upBanned "</dd><dt>Revoked</dt><dd>"
+text upEndDL "</dd></dl>"
+text upAccept "<div class=\"fields\"><label>Invitation<textarea name=\"code\" spellcheck=\"false\" required maxlength=\"131280\" placeholder=\"oi-pool://…\"></textarea></label><small>Compare the pool key with the owner before sharing work.</small><button class=\"primary\">Join pool</button></div></form>"
+text upAdvance "<details><summary>Apply a new invitation</summary>"
+text upEndDetails "</details>"
+text upJoinNote "<p>Share the public key above with the owner. Only this device can redeem its invitation.</p>"
+text upEnrollStart "<section class=\"si-card\"><h2>Add a computer</h2><p>Paste the device’s public key. After adding it, issue an invitation for that computer.</p>"
+text upPkInput "<label>Device public key<input name=\"key\" required minlength=\"64\" maxlength=\"64\" pattern=\"[0-9a-f]{64}\" spellcheck=\"false\" placeholder=\"64 lowercase hex characters\"></label>"
+text upRole "<label>Permission<select name=\"role\"><option value=\"1\">Contribute when idle</option><option value=\"0\">Request only</option><option value=\"2\">Always ready</option><option value=\"3\">Co-admin</option></select></label><button class=\"primary\">Add computer</button></div></form></section>"
+text upRosterStart "<section class=\"si-card\"><h2>Members</h2>"
+text upNone "<p>No other computers have joined yet.</p>"
+text upMemberRow "<div class=\"stack row\">"
+text upStatic "<div class=\"line\">"
+text upIdle "Idle only"
+text upDemand "Request only"
+text upReady "Always ready"
+text upYou "This computer"
+text upRevoke "Revoke"
+text upInvite "Issue invitation"
+text upPick "Select worker"
+text upKeyLabel "<label>Invitation for this computer<textarea readonly class=\"num\" spellcheck=\"false\">"
+text upKeyEnd "</textarea></label><p>Give this invitation to the device owner over a private channel. It includes the signed roster.</p>"
+text upInviteCard "<section class=\"si-card\"><h2>Invitation ready</h2>"
+text upNoRoster "<p>Showing the first 24 entries. Use the command line for the full roster.</p>"
+text upDisable "<p>Membership has ended. The local copy is read only.</p>"
+text upChoose "<details><summary>Use this worker</summary>"
+text upEndpoints "<div class=\"fields\"><p>Use a private network. This sends activations to the selected computer. It must be running a worker with the same signed epoch.</p><div class=\"split\"><label>Worker address<input name=\"to\" placeholder=\"192.168.1.2:8850\" required maxlength=\"21\"></label><label>Local address<input name=\"bind\" placeholder=\"192.168.1.3:8850\" required maxlength=\"21\"></label></div><button class=\"primary\">Select worker</button></div></form></details>"
+text upLocal "Use this computer only"
+text upCurrentWorker "Selected worker"
+text upPin "<p>A selected worker can read its inputs. This setting lasts until the profile changes or Studio closes.</p>"
+text upToggles "<section class=\"si-card\"><h2>Sharing rules</h2><div>"
+text upMeter "Give to get"
+text upMeterDesc "Use verified credits for shared jobs. Spend them from the terminal."
+text upVerify "Exact checks"
+text upVerifyDesc "Require exact replay. Studio always checks its test model."
+text upOverflow "Public overflow"
+text upOverflowDesc "Allow a separate opt-in. Public inference is disabled."
+text upOnion "Private relays"
+text upOnionDesc "Require an onion route. Use the private circuit command."
+text upFootNote "Every change signs a new epoch. Send the update to your members. The privacy filter stays on."
+text upRow "<div class=\"between row\"><div><strong>"
+text upRowMore "</strong><p class=\"sub\">"
+text upControl "<input type=\"hidden\" name=\"flag\" value=\""
+text upChecked "\"><button class=\"switch\" role=\"switch\" aria-checked=\"true\" aria-label=\""
+text upFree "\"><button class=\"switch\" role=\"switch\" aria-checked=\"false\" aria-label=\""
+text upMarkOn "\"><i></i>On</button></form>"
+text upMarkOff "\"><i></i>Off</button></form>"
+text upOn "On"
+text upOff "Off"
+text upNoEdit "</div><small>The owner can change sharing rules.</small>"
+text upUnexpected "<div class=\"notice warn\">Cannot verify this profile. Check its signed history before continuing.</div>"
+
+fn upForm fd int key view uchar 128 action view uchar * title view uchar * button view uchar * to void
+  whWrite fd title
+  uaOpen fd action key
+  whWrite fd upFields
+  whWrite fd uaName
+  whWrite fd uaButtonP
+  whWrite fd button
+  whWrite fd upButtonEnd
+  whWrite fd uaCardEnd
+end
+
+fn upSettings fd int key view uchar 128 cfg view uchar 128 ix view ulong 8 bit ulong to void
+  whWrite fd upRow
+  if eq bit OI_METER
+    whWrite fd upMeter
+    whWrite fd upRowMore
+    whWrite fd upMeterDesc
+  end
+  if eq bit OI_VERIFY
+    whWrite fd upVerify
+    whWrite fd upRowMore
+    whWrite fd upVerifyDesc
+  end
+  if eq bit OI_OVERFLOW
+    whWrite fd upOverflow
+    whWrite fd upRowMore
+    whWrite fd upOverflowDesc
+  end
+  if eq bit OI_ONION
+    whWrite fd upOnion
+    whWrite fd upRowMore
+    whWrite fd upOnionDesc
+  end
+  whWrite fd uaSubEnd
+  enabled = ne and get ix 1 bit 0
+  if ne get cfg 97 0
+    uaBound fd wpToggle key cfg get ix 0
+    whWrite fd upControl
+    whNum fd bit
+    if enabled
+      whWrite fd upChecked
+    else
+      whWrite fd upFree
+    end
+    if eq bit OI_METER
+      whWrite fd upMeter
+    end
+    if eq bit OI_VERIFY
+      whWrite fd upVerify
+    end
+    if eq bit OI_OVERFLOW
+      whWrite fd upOverflow
+    end
+    if eq bit OI_ONION
+      whWrite fd upOnion
+    end
+    if enabled
+      whWrite fd upMarkOn
+    else
+      whWrite fd upMarkOff
+    end
+  else
+    if enabled
+      uaPill fd uaBadge upOn
+    else
+      uaPill fd uaBadge upOff
+    end
+  end
+  whWrite fd uaEndBox
+end
+
+fn upRules fd int key view uchar 128 cfg view uchar 128 ix view ulong 8 to void
+  whWrite fd upToggles
+  upSettings fd key cfg ix OI_METER
+  upSettings fd key cfg ix OI_VERIFY
+  upSettings fd key cfg ix OI_OVERFLOW
+  upSettings fd key cfg ix OI_ONION
+  if ne get cfg 97 0
+    whWrite fd uaEndBox
+    whWrite fd uaNote
+    whWrite fd upFootNote
+    whWrite fd uaSmallEnd
+  else
+    whWrite fd upNoEdit
+  end
+  whWrite fd uaCardEnd
+end
+
+fn upLabel fd int role ulong to void
+  if eq role 0
+    uaPill fd uaBadge upDemand
+  end
+  if eq role 1
+    uaPill fd uaBadge upIdle
+  end
+  if eq role 2
+    uaPill fd uaBadge upReady
+  end
+end
+
+fn upRowActions fd int key view uchar 128 cfg view uchar 128 ix view ulong 8 pk view uchar 32 role ulong to void
+  if eq get cfg 97 1
+    uaBound fd wpInvite key cfg get ix 0
+    uaKeyField fd pk
+    uaAction fd uaButtonO upInvite
+  end
+  if ne get cfg 97 0
+    uaBound fd wpRevoke key cfg get ix 0
+    uaKeyField fd pk
+    uaAction fd uaButtonD upRevoke
+  end
+  whWrite fd uaEndBox
+  if and ne role 0 eq and get ix 1 or OI_METER OI_ONION 0
+    if same part cfg WC_PEER 32 pk
+      whWrite fd upPin
+    else
+      whWrite fd upChoose
+      uaBound fd wpRoute key cfg get ix 0
+      uaKeyField fd pk
+      whWrite fd upEndpoints
+    end
+  end
+end
+
+fn upRoster fd int key view uchar 128 cfg view uchar 128 m view uchar 65536 ix view ulong 8 me view uchar 32 to void
+  pk = new uchar 32 0
+  whWrite fd upRosterStart
+  if eq get ix 4 0
+    whWrite fd upNone
+  end
+  for i ulong 24
+    if ge i get ix 4
+      break
+    end
+    offset = add get ix 3 mul i 40
+    readKey m offset pk
+    role = leRead m add offset 32 8
+    whWrite fd upMemberRow
+    whWrite fd uaKeyStart
+    whHex fd pk
+    whWrite fd uaNumEnd
+    whWrite fd upStatic
+    upLabel fd role
+    if ne pmFind m ix PM_VOTE pk 0
+      uaPill fd uaBadge upAdmin
+    end
+    if same me pk
+      uaPill fd uaBadge upYou
+      whWrite fd uaEndBox
+    else
+      if same part cfg WC_PEER 32 pk
+        uaPill fd uaGood upCurrentWorker
+      end
+      upRowActions fd key cfg ix pk role
+    end
+    whWrite fd uaEndBox
+  end
+  if gt get ix 4 24
+    whWrite fd upNoRoster
+  end
+  whWrite fd uaCardEnd
+end
+
+fn upInfo fd int key view uchar 128 cfg view uchar 128 m view uchar 65536 ix view ulong 8 pk view uchar 32 to void
+  n = ulong get cfg 0
+  whWrite fd upCurrent
+  whWrite fd part cfg 1 n
+  whWrite fd upNameEnd
+  if eq get ix 0 0
+    whWrite fd upWaiting
+  else
+    if eq get cfg 97 1
+      whWrite fd upOwner
+    else
+      if eq get cfg 97 2
+        whWrite fd upAdmin
+      else
+        whWrite fd upMember
+      end
+    end
+  end
+  whWrite fd upEndHead
+  whWrite fd upOwnKey
+  whWrite fd uaKeyStart
+  whHex fd pk
+  whWrite fd uaNumEnd
+  if ne get ix 0 0
+    if ne get cfg 97 1
+      whWrite fd upPoolKey
+      whWrite fd uaKeyStart
+      whHex fd part m 14 32
+      whWrite fd uaNumEnd
+    end
+    whWrite fd upDetails
+    whNum fd get ix 0
+    whWrite fd upMemberCount
+    whNum fd get ix 4
+    whWrite fd upBanned
+    whNum fd get ix 6
+    whWrite fd upEndDL
+  end
+  if eq get cfg 97 0
+    if eq get ix 0 0
+      whWrite fd upJoinNote
+    else
+      whWrite fd upAdvance
+    end
+    uaBound fd wpJoin key cfg get ix 0
+    whWrite fd upAccept
+    if ne get ix 0 0
+      whWrite fd upEndDetails
+    end
+  end
+  if ne leRead cfg WC_DEST 8 0
+    uaBound fd wpLocal key cfg get ix 0
+    uaAction fd uaButtonO upLocal
+  end
+  whWrite fd uaCardEnd
+end
+
+fn upExisting fd int key view uchar 128 cfg edit uchar 128 name view uchar * to void
+  seed = new uchar 32 0
+  pk = new uchar 32 0
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  put cfg 97 0
+  if ne loadSlot name 0 seed 32
+    ntWipe seed
+    whWrite fd upUnexpected
+    ret
+  end
+  ues_pubkey seed pk
+  ntWipe seed
+  if ne loadSlot name 1 m -2
+    if lt pmLoad name pk m ix 0
+      whWrite fd upUnexpected
+      ret
+    end
+    if not pmActive m ix pk
+      whWrite fd upDisable
+      ret
+    end
+    if same pk part m 14 32
+      put cfg 97 1
+    else
+      if ne pmFind m ix PM_VOTE pk 0
+        put cfg 97 2
+      end
+    end
+  end
+  upInfo fd key cfg m ix pk
+  if eq get ix 0 0
+    ret
+  end
+  if ne get cfg 97 0
+    whWrite fd upEnrollStart
+    uaBound fd wpEnroll key cfg get ix 0
+    whWrite fd upFields
+    whWrite fd upPkInput
+    whWrite fd upRole
+  end
+  upRoster fd key cfg m ix pk
+end
+
+fn upSide fd int key view uchar 128 cfg view uchar 128 to void
+  n = ulong get cfg 0
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  seed = new uchar 32 0
+  pk = new uchar 32 0
+  if gt n 0
+    if eq loadSlot part cfg 1 n 0 seed 32
+      ues_pubkey seed pk
+      ntWipe seed
+      if gt pmLoad part cfg 1 n pk m ix 0
+        if pmActive m ix pk
+          upRules fd key cfg ix
+        end
+      end
+    end
+    whWrite fd upMore
+    upForm fd key wpCreate upNew upCreate
+    upForm fd key wpIdentity upJoinStart upMake
+  end
+  upForm fd key wpSelect upOpen upUse
+  if gt n 0
+    whWrite fd upDone
+  end
+end
+
+fn upShow fd int key view uchar 128 cfg edit uchar 128 code view uchar 131280 to void
+  uaHeading fd upTitle upCaption
+  n = ulong get cfg 0
+  if eq n 0
+    uaPill fd uaBadge upDraft
+  else
+    uaPill fd uaBadge part cfg 1 n
+  end
+  whWrite fd uaGrid
+  if ne get code 0 0
+    z = ulong 0
+    while lt z len code bound 131280
+      if eq get code z 0
+        break
+      end
+      z = add z 1
+    end
+    whWrite fd upInviteCard
+    whWrite fd upKeyLabel
+    whWrite fd part code 0 z
+    whWrite fd upKeyEnd
+    whWrite fd uaCardEnd
+  end
+  name = new uchar 40 0
+  if eq n 0
+    upForm fd key wpCreate upNew upCreate
+    upForm fd key wpIdentity upJoinStart upMake
+  else
+    copyTo name 0 part cfg 1 n
+    upExisting fd key cfg part name 0 n
+  end
+  whWrite fd uaAside
+  upSide fd key cfg
+  whWrite fd uaGridEnd
+end

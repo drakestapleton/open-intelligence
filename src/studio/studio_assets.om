@@ -1,0 +1,266 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text uaCssPath "/studio.css"
+text uaTokenPath "/tokens.css"
+text uaLogoPath "/aienos-mark-white.svg"
+text uaIconPath "/favicon.ico"
+text uaCssType "text/css; charset=utf-8"
+text uaSvgType "image/svg+xml"
+text uaPools "/pools"
+text uaUsage "/activity"
+text uaTheme "/theme"
+text uaThemeField "theme"
+text uaSection "section"
+text uaCurrent "<input type=\"hidden\" name=\"section\" value=\""
+text uaDark "dark"
+text uaLight "light"
+text uaContrast "contrast"
+text uaCvd "cvd"
+text uaBase "<!doctype html><html lang=\"en\" data-theme=\""
+text uaDoc "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Open Intelligence · Studio</title><link rel=\"icon\" href=\"/aienos-mark-white.svg\"><link rel=\"stylesheet\" href=\"/tokens.css\"><link rel=\"stylesheet\" href=\"/studio.css\"></head><body><header><div><div class=\"brand\"><img src=\"/aienos-mark-white.svg\" alt=\"\" width=\"24\" height=\"22\">AienOS<span>Studio</span></div>"
+text uaMain "</div></header><main>"
+text uaFinal "</main></body></html>"
+text uaGate "<div class=\"tools\"><span class=\"local\">Local session</span></div>"
+text uaAuth "<div class=\"spread\"><div class=\"intro\"><h1>Open <em>Intelligence.</em></h1><p class=\"lead\">Enter the key from the terminal where you started Studio.</p><form method=\"post\" action=\"/session\" autocomplete=\"off\"><div class=\"sign\"><label class=\"sr\" for=\"access\">Access key</label><input id=\"access\" name=\"access\" type=\"password\" required maxlength=\"64\" minlength=\"64\" spellcheck=\"false\" autocomplete=\"off\" placeholder=\"Access key\"><button class=\"primary\">Open Studio <span aria-hidden=\"true\">→</span></button></div></form><small>Only on this computer &nbsp; · &nbsp; <code>127.0.0.1:"
+text uaAuthTail "</code></small></div>"
+text uaAuthFail "<div class=\"notice warn\" role=\"alert\">Use the key from the terminal running this session.</div>"
+text uaForm "<form autocomplete=\"off\" method=\"post\" action=\""
+text uaGrant "\"><input type=\"hidden\" name=\"grant\" value=\""
+text uaActive "\"><input type=\"hidden\" name=\"active\" value=\""
+text uaEpoch "\"><input type=\"hidden\" name=\"epoch\" value=\""
+text uaEnd "\">"
+text uaKey "<input type=\"hidden\" name=\"key\" value=\""
+text uaClose "</form>"
+text uaEndAction "</button></form>"
+text uaButton "<button>"
+text uaButtonA "<button aria-current=\"page\">"
+text uaButtonO "<button class=\"outline\">"
+text uaButtonP "<button class=\"primary\">"
+text uaButtonL "<button class=\"link\">"
+text uaButtonD "<button class=\"danger\">"
+text uaNav "<nav aria-label=\"Studio\">"
+text uaTools "</nav><div class=\"tools\">"
+text uaEndBox "</div>"
+text uaPause "Pause sharing"
+text uaResume "Resume sharing"
+text uaChat "Run"
+text uaPoolTab "Pools"
+text uaUsageTab "Activity"
+text uaLogOut "Sign out"
+text uaFinish "</main><footer><div class=\"line\"><strong>Omega Tile</strong><span>Local API</span><code>127.0.0.1:"
+text uaFinishTail "</code></div><div class=\"line\">"
+text uaPick "<div class=\"footer-control\"><select name=\"theme\" aria-label=\"Theme\">"
+text uaOption "<option value=\""
+text uaSelected "\" selected>"
+text uaOptionEnd "</option>"
+text uaDarkName "Amber"
+text uaLightName "Parchment"
+text uaContrastName "High contrast"
+text uaCvdName "Red-green safe"
+text uaFooter "</select><button class=\"outline\">Apply</button></div></form></div></footer></body></html>"
+text uaTitle "<div class=\"titlebar\"><div><h1>"
+text uaTitleEnd "</h1><p>"
+text uaSubEnd "</p></div>"
+text uaGrid "</div><div class=\"grid\"><div class=\"stack\">"
+text uaAside "</div><aside class=\"aside\">"
+text uaGridEnd "</aside></div>"
+text uaPanel "<section class=\"si-card\">"
+text uaCardEnd "</section>"
+text uaRow "<div class=\"between\">"
+text uaBadge "<span class=\"chip\">"
+text uaGood "<span class=\"chip ok\"><i class=\"dot\"></i>"
+text uaPending "<span class=\"chip warn\">"
+text uaSpanEnd "</span>"
+text uaNum "<code>"
+text uaNumEnd "</code>"
+text uaClear "<p class=\"meta\">"
+text uaTextEnd "</p>"
+text uaKeyStart "<code class=\"key\">"
+text uaNotice "<div class=\"notice\" role=\"status\">"
+text uaWarning "<div class=\"notice warn\" role=\"alert\">"
+text uaNote "<small>"
+text uaSmallEnd "</small>"
+text uaName "<label>Profile name<input name=\"name\" required pattern=\"[A-Za-z0-9_\\-]{1,40}\" maxlength=\"40\" placeholder=\"e.g. workshop\" spellcheck=\"false\" autocapitalize=\"none\"></label>"
+
+global uaSkin ulong 1
+global uaInChat ulong 1
+
+fn uaAsset fd int path view uchar * to bool
+  if same path uaImage
+    uaTexture fd
+    ret true
+  end
+  if same path uaCssPath
+    whReply fd whOk uaCssType
+    uaCSS fd
+    ret true
+  end
+  if same path uaTokenPath
+    whReply fd whOk uaCssType
+    whWrite fd uaTokens
+    ret true
+  end
+  if or same path uaLogoPath same path uaIconPath
+    whReply fd whOk uaSvgType
+    whWrite fd uaMark
+    ret true
+  end
+  ret false
+end
+
+fn uaThemeSet b view uchar * to int
+  value = new uchar 8 0
+  n = weParam b uaThemeField value
+  if ne n 1
+    ret 64
+  end
+  x = parseNum part value 0 n 3
+  if gt x 3
+    ret 64
+  end
+  put uaSkin 0 x
+  ret 0
+end
+
+fn uaBegin fd int to void
+  whWrite fd uaBase
+  if eq get uaSkin 0 0
+    whWrite fd uaDark
+  end
+  if eq get uaSkin 0 1
+    whWrite fd uaLight
+  end
+  if eq get uaSkin 0 2
+    whWrite fd uaContrast
+  end
+  if eq get uaSkin 0 3
+    whWrite fd uaCvd
+  end
+  whWrite fd uaDoc
+end
+
+fn uaLogin fd int failed bool to void
+  if failed
+    whReply fd whNo whHtml
+  else
+    whReply fd whOk whHtml
+  end
+  uaBegin fd
+  whWrite fd uaGate
+  whWrite fd uaMain
+  if failed
+    whWrite fd uaAuthFail
+  end
+  whWrite fd uaAuth
+  whNum fd weListenPort
+  whWrite fd uaAuthTail
+  if snScene fd
+    whWrite fd snControl
+  end
+  whWrite fd uaEndBox
+  whWrite fd uaFinal
+end
+
+fn uaOpen fd int action view uchar * key view uchar 128 to void
+  whWrite fd uaForm
+  whWrite fd action
+  whWrite fd uaGrant
+  whWrite fd part key 64 64
+  whWrite fd uaEnd
+end
+
+fn uaBound fd int action view uchar * key view uchar 128 cfg view uchar 128 epoch ulong to void
+  whWrite fd uaForm
+  whWrite fd action
+  whWrite fd uaGrant
+  whWrite fd part key 64 64
+  whWrite fd uaActive
+  whWrite fd part cfg 1 ulong get cfg 0
+  whWrite fd uaEpoch
+  whNum fd epoch
+  whWrite fd uaEnd
+end
+
+fn uaAction fd int kind view uchar * label view uchar * to void
+  whWrite fd kind
+  whWrite fd label
+  whWrite fd uaEndAction
+end
+
+fn uaTab fd int path view uchar * key view uchar 128 label view uchar * selected bool to void
+  uaOpen fd path key
+  if selected
+    uaAction fd uaButtonA label
+  else
+    uaAction fd uaButton label
+  end
+end
+
+fn uaHead fd int key view uchar 128 cfg view uchar 128 tab ulong to void
+  uaBegin fd
+  whWrite fd uaNav
+  uaTab fd waHome key uaChat eq tab 0
+  uaTab fd uaPools key uaPoolTab eq tab 1
+  uaTab fd uaUsage key uaUsageTab eq tab 2
+  whWrite fd uaTools
+  if gt get cfg 0 0
+    if igHeld part cfg 1 ulong get cfg 0
+      uaBound fd wpResume key cfg 0
+      uaAction fd uaButtonO uaResume
+    else
+      uaBound fd wpPause key cfg 0
+      uaAction fd uaButtonO uaPause
+    end
+  end
+  uaOpen fd waLogout key
+  uaAction fd uaButton uaLogOut
+  whWrite fd uaEndBox
+  whWrite fd uaMain
+end
+
+fn uaOpt fd int which ulong value view uchar * to void
+  whWrite fd uaOption
+  whNum fd which
+  if eq get uaSkin 0 which
+    whWrite fd uaSelected
+  else
+    whWrite fd uaEnd
+  end
+  whWrite fd value
+  whWrite fd uaOptionEnd
+end
+
+fn uaFoot fd int key view uchar 128 tab ulong to void
+  whWrite fd uaFinish
+  whNum fd weListenPort
+  whWrite fd uaFinishTail
+  uaOpen fd uaTheme key
+  whWrite fd uaCurrent
+  whNum fd tab
+  whWrite fd uaEnd
+  whWrite fd uaPick
+  uaOpt fd 0 uaDarkName
+  uaOpt fd 1 uaLightName
+  uaOpt fd 2 uaContrastName
+  uaOpt fd 3 uaCvdName
+  whWrite fd uaFooter
+end
+
+fn uaHeading fd int title view uchar * caption view uchar * to void
+  whWrite fd uaTitle
+  whWrite fd title
+  whWrite fd uaTitleEnd
+  whWrite fd caption
+  whWrite fd uaSubEnd
+end
+
+fn uaKeyField fd int pk view uchar * to void
+  whWrite fd uaKey
+  whHex fd pk
+  whWrite fd uaEnd
+end
+
+fn uaPill fd int cls view uchar * label view uchar * to void
+  whWrite fd cls
+  whWrite fd label
+  whWrite fd uaSpanEnd
+end

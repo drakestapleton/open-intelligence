@@ -1,0 +1,234 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note cfg contains a bounded profile name, one public peer key and explicit
+note peer and bind addresses. Selection is process-local and never public.
+const WC_PEER ulong 48
+const WC_DEST ulong 80
+const WC_BIND ulong 88
+text wcChecked "verified output positions="
+text wcRemote "selected worker tile="
+text wcLogic "selected worker execution="
+text wcLocal "requester tile="
+
+fn wcClear cfg edit uchar 128 to void
+  for i ulong 128
+    put cfg i 0
+  end
+end
+
+fn wcUse cfg edit uchar 128 name view uchar * to bool
+  if or eq len name 0 gt len name 40
+    ret false
+  end
+  for i ulong len name bound 40
+    if not weSlug get name i
+      ret false
+    end
+  end
+  wcClear cfg
+  put cfg 0 uchar len name
+  copyTo cfg 1 name
+  ret true
+end
+
+fn wcOpen chan edit uchar 448 cfg view uchar 128 name view uchar * to int
+  sid = new uchar 16 0
+  peer = new uchar 32 0
+  dest = leRead cfg WC_DEST 8
+  local = leRead cfg WC_BIND 8
+  if or not netPeer dest not netPeer local
+    ret 65
+  end
+  if not entropy sid
+    ret 73
+  end
+  copyTo peer 0 part cfg WC_PEER 32
+  rc = ncInit chan name peer false local
+  if ne rc 0
+    ret rc
+  end
+  put chan 246 1
+  rc = nrConnect chan dest 0
+  if ne rc 0
+    ret rc
+  end
+  rc = ncClientHello chan
+  if ne rc 0
+    ret rc
+  end
+  if not ncCurrent chan name
+    ret 65
+  end
+  ret ncOpen chan sid
+end
+
+note A separate scalar run uses ordered operations and fresh KV. Discard
+note the cache before actually splitting and dispatching each new position.
+fn wcReference w view uchar * truth edit uchar 8192 s view ulong 16 to int
+  x = new f32 16 0.0f32
+  logits = new f32 32 0.0f32
+  raw = new uchar 128 0
+  token = get s 4
+  tinyReset
+  for pos ulong get s 1 bound 64
+    tinyEmbed token x
+    rc = tinyRun 0 4 pos w x
+    if ne rc 0
+      ret rc
+    end
+    tinyLogits x logits
+    tinyLogBytes logits raw
+    copyTo truth mul 128 pos raw
+    token = tinyGreedy logits
+  end
+  ret 0
+end
+
+fn wcPart chan edit uchar 448 w view uchar * pos ulong x edit f32 16 name view uchar * to int
+  standby = new uchar 448 0
+  if ne get chan 246 0
+    if not ncCurrent chan name
+      ret 65
+    end
+    rc = nrStage chan standby w pos x
+    if not ncCurrent chan name
+      ret 65
+    end
+    ret rc
+  end
+  r = tinyRun 0 2 pos part w 0 5440 x
+  if ne r 0
+    ret r
+  end
+  r = tinyRun 2 3 pos part w 5440 2720 x
+  if ne r 0
+    ret r
+  end
+  ret tinyRun 3 4 pos part w 8160 2720 x
+end
+
+fn wcSample x view f32 16 truth view uchar 8192 pos ulong to ulong
+  logits = new f32 32 0.0f32
+  raw = new uchar 128 0
+  tinyLogits x logits
+  tinyLogBytes logits raw
+  if not same raw part truth mul pos 128 128
+    ret weNil
+  end
+  ret tinyGreedy logits
+end
+
+fn wcRun fd int s edit ulong 16 chan edit uchar 448 w view uchar 10880 truth view uchar 8192 name view uchar * to int
+  x = new f32 16 0.0f32
+  tokens = new uchar 64 0
+  token = get s 4
+  if ne get chan 246 0
+    put s 6 1
+    put s 8 ulong get chan 244
+    put s 9 ulong get chan 247
+    nrLog wcRemote get s 8
+    nrLog wcLogic get s 9
+  end
+  nrLog wcLocal get tileInfo 0
+  for pos ulong get s 1 bound 64
+    tinyEmbed token x
+    rc = wcPart chan w pos x name
+    if ne rc 0
+      ret rc
+    end
+    token = wcSample x truth pos
+    if ge token 32
+      ret 61
+    end
+    wiEmit fd s tokens token
+    if ne get whStop 0 0
+      ret 75
+    end
+  end
+  nrLog wcChecked get s 0
+  wiComplete fd s tokens
+  ret 0
+end
+
+fn wcRequest fd int cfg view uchar 128 s edit ulong 16 to int
+  chan = new uchar 448 0
+  w = new uchar 10880 0
+  truth = new uchar 8192 0
+  n = ulong get cfg 0
+  if or gt n 40 or eq get s 1 0 gt get s 1 64
+    ret 64
+  end
+  if not tileLocal
+    ret 69
+  end
+  rc = tinyLoad smallBuiltin 0 4 w
+  if ne rc 0
+    ret rc
+  end
+  put tileReplay 0 1
+  rc = wcReference w truth s
+  put tileReplay 0 0
+  tinyReset
+  if ne rc 0
+    ret rc
+  end
+  for i ulong 6
+    put nrCounters i 0
+    put nrTimings i 0
+  end
+  put nrTimings 0 nrNow
+  if ne leRead cfg WC_DEST 8 0
+    rc = wcOpen chan cfg part cfg 1 n
+  end
+  if eq rc 0
+    rc = wcRun fd s chan w truth part cfg 1 n
+  end
+  nrStop chan
+  ntWipe chan
+  tinyReset
+  ret rc
+end
+
+fn wcAllowed prompt view uchar * to bool
+  if or eq len prompt 0 gt len prompt 512
+    ret false
+  end
+  if not jcUtf8 prompt
+    ret false
+  end
+  if eq jcSkip prompt 0 len prompt
+    ret false
+  end
+  ret safePublicText prompt
+end
+
+note Return before writing a response on pre-stream failure. The caller
+note renders a form with navigation for Studio or a JSON API error.
+fn wcChat fd int cfg view uchar 128 j view ulong 8 prompt view uchar * to int
+  s = new ulong 16 0
+  digest = new uchar 32 0
+  if not wcAllowed prompt
+    ret 65
+  end
+  hashBytes prompt digest
+  for i ulong len prompt bound 512
+    put sh_dat i 0
+  end
+  t = realns
+  if le t 0
+    ret 69
+  end
+  put s 1 get j 1
+  put s 2 get j 2
+  put s 4 and ulong get digest 0 31
+  put s 5 ulong t
+  put s 7 get j 7
+  put s 11 netNow
+  rc = wcRequest fd cfg s
+  if ne rc 0
+    if eq get s 10 0
+      ret rc
+    end
+    wiInterrupted fd s
+  end
+  ret 0
+end

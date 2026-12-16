@@ -1,0 +1,48 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note The first and last positions use disjoint score spans. Flip each
+note bit of the last position with the activations held constant.
+text usPass "PASS token gate rejected all 1024 single-bit score changes, including non-winning lanes\n"
+fn main to int
+  x = new f32 16 0.0f32
+  y = new f32 32 0.0f32
+  truth = new uchar 8192 0
+  tinyEmbed 24 x
+  tinyLogits x y
+  tinyLogBytes y part truth 8064 128
+  token = tinyGreedy y
+  if or ge token 32 ne wcSample x truth 63 token
+    ret 1
+  end
+  if ne argcnt 1
+    pos = add 8064 mul 4 rem add token 1 32
+    put truth pos xor get truth pos 1
+    if eq wcSample x truth 63 weNil
+      ret 61
+    end
+    ret 0
+  end
+  for i ulong 128
+    p = add 8064 i
+    value = get truth p
+    for bit ulong 8
+      put truth p xor value shl uchar 1 bit
+      if ne wcSample x truth 63 weNil
+        ret 2
+      end
+    end
+    put truth p value
+    if ne wcSample x truth 63 token
+      ret 3
+    end
+  end
+  if ne wcSample x truth 0 weNil
+    ret 4
+  end
+  tinyLogBytes y part truth 0 128
+  put truth 8064 xor get truth 8064 1
+  if ne wcSample x truth 0 token
+    ret 5
+  end
+  say usPass
+  ret 0
+end

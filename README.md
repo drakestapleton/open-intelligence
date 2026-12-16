@@ -2,11 +2,17 @@
 
 Open Intelligence lets you choose which computers can work together on a model. A family can make a private pool, invite a laptop, and take it out of the pool when it changes hands. Each device keeps its own signing key. There is no account server.
 
-**Try the four-layer model.** From a checkout with the pinned compiler, `omega-inspector`, and GNU `timeout` available, run this on Apple Silicon or Arm Linux.
+## Open Studio
+
+From a private checkout on Apple Silicon or Arm Linux with the pinned compiler, `omega-inspector` and GNU `timeout` available, run
 
 ```sh
-OUT_DIR=build/host scripts/build.sh && build/host/open-intelligence model
+OUT_DIR=build/host scripts/build.sh && build/host/open-intelligence studio
 ```
+
+Open [Studio](http://127.0.0.1:18180/) and paste the session key from the first line of terminal output. Enter `Hello` in **Run**. The four-layer test model returns token IDs. Each one appears after Studio checks every output score against a separate reference run. Use **Pools** to invite another computer to run layer 2.
+
+For persistent profiles, move the executable to a private directory before creating a pool. The [Studio guide](docs/STUDIO.md) covers the menu bar, worker setup, sharing rules and local Chat Completions API.
 
 On Linux, set `OMC` to the AArch64 compiler from the `omega-mv` commit in [omc.lock](omc.lock). On macOS, set `OMC_MAC` if it is outside `~/.local/bin`. The build checks the compiler SHA-256 before compiling. To build for x86 Linux, run `scripts/build.sh x86linux` on Arm Linux.
 
@@ -68,7 +74,7 @@ Run `open-intelligence sensors` to check local readiness. Pause a worker with `o
 
 ## How the pieces fit
 
-Signed membership, invitations, co-administration, revocation, prompt screening and the built-in model work across enrolled machines. A private pool can meter work with signed receipts, replay stages, promote a standby and quarantine repeated bad results. The dashboard and open-weight models are the next steps. Use a private directory for local worker pipes. A certificate describes a program. It cannot identify who ran it or which physical device they used.
+Signed membership, invitations, co-administration, revocation, prompt screening and the built-in model work across enrolled machines. A private pool can meter work with signed receipts, replay stages, promote a standby and quarantine repeated bad results. Use a private directory for local worker pipes. A certificate describes a program. It cannot identify who ran it or which physical device they used.
 
 Private pools start with public overflow disabled. The `public-check` command only previews what the local filter would release. A positive result requires pool policy, a local opt-in, per-request consent, and a clean prompt. Treat prompts and intermediate activations as sensitive on any participating device.
 
@@ -80,6 +86,6 @@ Read the [protocol and limitations](docs/PROTOCOL-OMPL01-OMPP01.md) before using
 
 Set `EV` to the directory containing the pinned native Evidentia store and version 2 kernel to include [proof replay](docs/PIPELINE.md#proof-scope). Set `HISTORICAL_EV` to the archived Arm Linux kernel executable to replay the original M1 data too. These abstract results complement the executable controls.
 
-Read the [pool checks](docs/evidence/m1/RECEIPT.md), [four-worker comparison](docs/evidence/m2/RECEIPT.md) and [two-machine results](docs/evidence/m3/RECEIPT.md) for the tested inputs and hardware limits.
+Read the [pool checks](docs/evidence/m1/RECEIPT.md), [four-worker comparison](docs/evidence/m2/RECEIPT.md), [two-machine results](docs/evidence/m3/RECEIPT.md) and [contribution checks](docs/evidence/m4/RECEIPT.md) for the tested inputs and hardware limits.
 
 See [contributors](CONTRIBUTORS.md), [license](LICENSE), and [notice](NOTICE).

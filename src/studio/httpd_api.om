@@ -1,0 +1,102 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text waApi "/v1/chat/completions"
+text waModels "/v1/models"
+text waHome "/"
+text waLogin "/session"
+text waLogout "/logout"
+text waGrant "grant"
+text waPassword "access"
+text waStudio "studio"
+text waOpen "Studio is listening on http://127.0.0.1:"
+text waPrivate "Keep the first line private. It grants access until Studio closes.\n"
+text waBindError "Studio could not open the selected loopback port. Check for another local session.\n"
+
+note A random, in-memory startup key and a separate random form grant.
+note No cookies on the shared loopback host. No secrets in URL paths.
+fn waRotate key edit uchar 128 to bool
+  rnd = new uchar 32 0
+  if not entropy rnd
+    ret false
+  end
+  hexWrite key 64 rnd
+  ntWipe rnd
+  ret true
+end
+
+fn waKey key edit uchar 128 to bool
+  if not waRotate key
+    ret false
+  end
+  for i ulong 64
+    put key i get key add i 64
+  end
+  ret waRotate key
+end
+
+fn waStart key edit uchar 128 to int
+  if not waKey key
+    ret -1
+  end
+  fd = whBind
+  if lt fd 0
+    ok = sendAllBytes 2 waBindError
+    ret -1
+  end
+  say part key 0 64
+  say lf
+  nrLog waOpen weListenPort
+  sent = sendAllBytes 2 waPrivate
+  ret fd
+end
+
+fn waApiRequest fd int cfg view uchar 128 h view ulong 16 path view uchar * b view uchar * to void
+  p = new uchar 512 0
+  j = new ulong 8 0
+  if ne get h 3 1
+    whError fd whNo whLocked
+    ret
+  end
+  if eq get h 0 0
+    if same path waModels
+      whReply fd whOk whData
+      whWrite fd wiModels
+    else
+      whError fd whMissing whAbsent
+    end
+    ret
+  end
+  if or not same path waApi ne get h 5 2
+    whError fd whBad whReject
+    ret
+  end
+  if not jcRead b j p
+    whError fd whBad whReject
+    ntWipe p
+    ret
+  end
+  rc = wcChat fd cfg j part p 0 get j 4
+  ntWipe p
+  if eq rc 65
+    whError fd whNo whPolicy
+  else
+    if ne rc 0
+      whError fd whDown whRetry
+    end
+  end
+end
+
+fn waCheck b view uchar * key view uchar 128 path view uchar * to bool
+  token = new uchar 64 0
+  ok = false
+  if same path waLogin
+    if eq weParam b waPassword token 64
+      ok = weMatch token part key 0 64
+    end
+  else
+    if eq weParam b waGrant token 64
+      ok = weMatch token part key 64 64
+    end
+  end
+  ntWipe token
+  ret ok
+end

@@ -1,0 +1,393 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text wsHelp "  studio [PROFILE] [--port PORT] [--headless]  (loopback only, session key on first stdout line)\n  tray PROFILE  (independent desktop pause control)\n"
+text wsPort "--port"
+text wsTray "tray"
+text wsHeadless "--headless"
+text wsPrompt "prompt"
+text wsLength "length"
+text wsLimit "Enter a short sample of up to 512 bytes and choose an output length."
+text wsPrivate "Use a sample without private paths, keys or sensitive text. Nothing was sent to a worker."
+text wsRoute "Check the worker and its pool permissions, or switch to local execution in Pools."
+text wsMoved "The active profile changed. Review the current route before running again."
+text wsSwitched "The route changed in another tab. Check the worker before entering a new prompt."
+text wsAck "Saved. The current signed state appears below."
+text wsBadForm "Check the profile name, public key, address or invitation. No change was accepted."
+text wsNoKey "That profile is unavailable in this Studio folder."
+text wsWait "The profile or signed epoch changed. Reload the pool before applying another change."
+text wsLocked "The signed pool rules or local device permissions do not allow this action."
+text wsPause "Sharing is paused for this profile."
+text wsResume "Sharing resumed with the local safety checks in place."
+text wsPeer "Worker selected. It will authenticate when you send a request."
+text wsSolo "Stages will run on this computer."
+text wsNew "Your private pool is ready. Add a device using its public key."
+text wsId "Device created. Share its public key with the pool owner."
+text wsRemoved "Member revoked. Send the new signed epoch to your other computers."
+text wsSigned "New epoch signed. Update your members before connecting."
+text wsJoined "Invitation verified and saved."
+text wsView "Profile opened."
+text wsStoreFail "Studio could not save the change. Inspect the profile before continuing."
+
+fn wsMessage fd int path view uchar * rc int to void
+  if ne rc 0
+    whWrite fd uaWarning
+    if eq rc 65
+      whWrite fd wsLocked
+    else
+      if eq rc 74
+        whWrite fd wsWait
+      else
+        if eq rc 66
+          whWrite fd wsNoKey
+        else
+          if eq rc 73
+            whWrite fd wsStoreFail
+          else
+            whWrite fd wsBadForm
+          end
+        end
+      end
+    end
+    whWrite fd uaEndBox
+    ret
+  end
+  if or same path wpInvite same path uaPools
+    ret
+  end
+  whWrite fd uaNotice
+  if same path wpPause
+    whWrite fd wsPause
+  end
+  if same path wpResume
+    whWrite fd wsResume
+  end
+  if same path wpCreate
+    whWrite fd wsNew
+  end
+  if same path wpIdentity
+    whWrite fd wsId
+  end
+  if same path wpSelect
+    whWrite fd wsView
+  end
+  if same path wpRoute
+    whWrite fd wsPeer
+  end
+  if same path wpLocal
+    whWrite fd wsSolo
+  end
+  if same path wpRevoke
+    whWrite fd wsRemoved
+  end
+  if or same path wpToggle same path wpEnroll
+    whWrite fd wsSigned
+  end
+  if same path wpJoin
+    whWrite fd wsJoined
+  end
+  whWrite fd uaEndBox
+end
+
+fn wsReply fd int rc int to void
+  if eq rc 0
+    whReply fd whOk whHtml
+    ret
+  end
+  if eq rc 74
+    whReply fd whBusy whHtml
+    ret
+  end
+  if eq rc 65
+    whReply fd whNo whHtml
+    ret
+  end
+  whReply fd whBad whHtml
+end
+
+fn wsRetry fd int key view uchar 128 cfg view uchar 128 status view uchar * message view uchar * to void
+  whReply fd status whHtml
+  uaHead fd key cfg 0
+  whWrite fd uaWarning
+  whWrite fd message
+  whWrite fd uaEndBox
+  ucShow fd key cfg
+  uaFoot fd key 0
+end
+
+fn wsChat fd int key view uchar 128 cfg view uchar 128 b view uchar * to void
+  p = new uchar 512 0
+  j = new ulong 8 0
+  n = weParam b wsPrompt p
+  count = wpNumber b wsLength 64
+  if or or eq n 0 gt n 512 or eq count 0 gt count 64
+    ntWipe p
+    wsRetry fd key cfg whBad wsLimit
+    ret
+  end
+  if not wpMatches cfg b
+    ntWipe p
+    wsRetry fd key cfg whBusy wsMoved
+    ret
+  end
+  if not wpSamePlacement cfg b
+    ntWipe p
+    wsRetry fd key cfg whBusy wsSwitched
+    ret
+  end
+  if not wcAllowed part p 0 n
+    ntWipe p
+    wsRetry fd key cfg whNo wsPrivate
+    ret
+  end
+  put j 1 count
+  put j 2 2
+  put uaInChat 0 0
+  rc = wcChat fd cfg j part p 0 n
+  ntWipe p
+  if ne rc 0
+    if eq rc 65
+      wsRetry fd key cfg whNo wsRoute
+    else
+      wsRetry fd key cfg whDown wsRoute
+    end
+    ret
+  end
+  if ne get uaInChat 0 0
+    ucAfter fd key cfg
+  end
+end
+
+fn wsKnown path view uchar * to bool
+  if or same path wpCreate or same path wpSelect same path wpIdentity
+    ret true
+  end
+  if or same path wpInvite or same path wpJoin same path wpToggle
+    ret true
+  end
+  if or same path wpRevoke or same path wpEnroll same path wpRoute
+    ret true
+  end
+  ret or same path wpLocal or same path wpPause same path wpResume
+end
+
+fn wsPage fd int key view uchar 128 cfg edit uchar 128 path view uchar * b view uchar * to void
+  if same path wpChat
+    wsChat fd key cfg b
+    ret
+  end
+  invite = new uchar 131280 0
+  tab = ulong 0
+  rc = int 0
+  changed = wsKnown path
+  if changed
+    tab = 1
+    rc = wpAct cfg path b invite
+  else
+    if same path uaUsage
+      tab = 2
+    else
+      if same path uaPools
+        tab = 1
+      else
+        if same path uaTheme
+          rc = uaThemeSet b
+          back = wpNumber b uaSection 2
+          if le back 2
+            tab = back
+          end
+        else
+          if not or same path waHome same path waLogin
+            whError fd whMissing whAbsent
+            ret
+          end
+        end
+      end
+    end
+  end
+  wsReply fd rc
+  uaHead fd key cfg tab
+  if or changed ne rc 0
+    wsMessage fd path rc
+  end
+  if eq tab 0
+    ucShow fd key cfg
+  end
+  if eq tab 1
+    upShow fd key cfg invite
+  end
+  if eq tab 2
+    uvShow fd key cfg
+  end
+  uaFoot fd key tab
+end
+
+fn wsDispatch fd int key edit uchar 128 cfg edit uchar 128 h view ulong 16 path view uchar * b view uchar * to void
+  if or same path waApi same path waModels
+    waApiRequest fd cfg h path b
+    ret
+  end
+  if eq get h 0 0
+    if same path waHome
+      uaLogin fd false
+      ret
+    end
+    if not uaAsset fd path
+      whError fd whMissing whAbsent
+    end
+    ret
+  end
+  if ne get h 5 1
+    whError fd whBad whReject
+    ret
+  end
+  if ne get h 3 1
+    if or ne get h 7 1 not waCheck b key path
+      uaLogin fd true
+      ret
+    end
+  end
+  if same path waLogout
+    if not waRotate key
+      exit 73
+    end
+    uaLogin fd false
+    ret
+  end
+  wsPage fd key cfg path b
+end
+
+fn wsOne listener int key edit uchar 128 cfg edit uchar 128 to void
+  b = new uchar 196608 0
+  h = new ulong 16 0
+  conn = whAccept listener
+  if lt conn 0
+    ret
+  end
+  fd = int conn
+  put whStop 0 0
+  rc = whRead fd b h key
+  if lt rc 0
+    whError fd whBad whReject
+  end
+  if eq rc 1
+    wsDispatch fd key cfg h part b get h 1 get h 2 part b get h 11 get h 4
+  end
+  closed = fclose fd
+  for i ulong 196608
+    put b i 0
+  end
+end
+
+fn wsSetup cfg edit uchar 128 to int
+  n = ulong argcnt
+  if optIs sub n 1 wsHeadless
+    n = sub n 1
+  end
+  if ge n 4
+    if optIs sub n 2 wsPort
+      if not weSelect optNum sub n 1 65535
+        ret 64
+      end
+      n = sub n 2
+    end
+  end
+  if eq n 2
+    ret 0
+  end
+  if ne n 3
+    ret 64
+  end
+  name = new uchar 41 0
+  buf = new uchar 32 0
+  r = argread 2 name 0 41
+  if or le r 0 gt r 40
+    ret 64
+  end
+  if not wcUse cfg part name 0 ulong r
+    ret 64
+  end
+  z = loadSlot part name 0 ulong r 0 buf
+  ntWipe buf
+  if ne z 32
+    ret 66
+  end
+  ret 0
+end
+
+fn wsAttach cfg view uchar 128 to bool
+  if trInit cfg
+    logA = sendAllBytes 2 trAttached
+    ret true
+  end
+  logB = sendAllBytes 2 trMissing
+  ret false
+end
+
+fn wsTrayRun to int
+  cfg = new uchar 128 0
+  if ne argcnt 3
+    ret 64
+  end
+  rc = wsSetup cfg
+  if ne rc 0
+    ret rc
+  end
+  if eq get cfg 0 0
+    ret 64
+  end
+  if not wsAttach cfg
+    ret 69
+  end
+  while trPump cfg bound 9223372036854775807
+    delay = sleepns 25000000
+  end
+  trClose
+  ret 69
+end
+
+fn wsRun to int
+  key = new uchar 128 0
+  cfg = new uchar 128 0
+  rc = wsSetup cfg
+  if ne rc 0
+    ret rc
+  end
+  if not tileLocal
+    ret 69
+  end
+  fd = waStart key
+  if lt fd 0
+    ret 69
+  end
+  desktop = false
+  if not optIs sub ulong argcnt 1 wsHeadless
+    desktop = wsAttach cfg
+  end
+  while true bound 9223372036854775807
+    waitMs = ulong 1000
+    if desktop
+      if trPump cfg
+        waitMs = 25
+      else
+        trClose
+        desktop = false
+        detached = sendAllBytes 2 trMissing
+      end
+    end
+    ready = osPoll fd 1 waitMs
+    if eq ready -4
+      continue
+    end
+    if lt ready 0
+      break
+    end
+    if gt ready 0
+      wsOne fd key cfg
+    end
+  end
+  if desktop
+    trClose
+  end
+  closed = fclose fd
+  ntWipe key
+  ret 69
+end

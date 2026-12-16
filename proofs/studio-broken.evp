@@ -1,0 +1,106 @@
+; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+; Primitive families and eliminators from specs/native/induction.evp
+; at the Evidentia revision pinned in omc.lock. Empty initial environment.
+recursive Nat 0 0 2 Type
+ctor Nat.zero 0 Nat
+ctor Nat.succ 1 (forall n Nat Nat)
+rec Nat.rec@u
+  (forall motive (forall n Nat Sort@u)
+    (forall base (motive Nat.zero)
+      (forall step (forall n Nat (forall ih (motive n) (motive (Nat.succ n))))
+        (forall n Nat (motive n)))))
+
+inductive Eq@u_1 2 1 1
+  (forall A Sort@u_1 (forall a A (forall b A Prop)))
+ctor Eq.refl@u_1 0
+  (forall A Sort@u_1 (forall a A (Eq@u_1 A a a)))
+recK Eq.rec@u,u_1
+  (forall A Sort@u_1 (forall a A
+    (forall motive (forall b A (forall h (Eq@u_1 A a b) Sort@u))
+      (forall base (motive a (Eq.refl@u_1 A a))
+        (forall b A (forall h (Eq@u_1 A a b) (motive b h)))))))
+
+; Define addition by structural recursion on the second argument.
+def Count.plus (forall x Nat (forall y Nat Nat))
+  (fun x Nat (fun y Nat
+    (Nat.rec@1 (fun n Nat Nat) x (fun n Nat (fun sum Nat (Nat.succ sum))) y)))
+
+inductive Switch 0 0 2 Type
+ctor Switch.off 0 Switch
+ctor Switch.on 0 Switch
+rec Switch.rec@u
+  (forall P (forall b Switch Sort@u) (forall no (P Switch.off)
+    (forall yes (P Switch.on) (forall b Switch (P b)))))
+
+def Switch.and (forall a Switch (forall b Switch Switch))
+  (fun a Switch (fun b Switch
+    (Switch.rec@1 (fun x Switch Switch) Switch.off b a)))
+
+
+
+; A decoded Studio form must have either a bearer or the same-origin
+; browser grant. Framing, loopback Host and any supplied Origin were
+; checked before dispatch. A grant may also be the initial access key.
+def Studio.post (forall framed Switch (forall bearer Switch
+    (forall origin Switch (forall grant Switch Switch))))
+  (fun framed Switch (fun bearer Switch (fun origin Switch (fun grant Switch
+    (Switch.and framed (Switch.rec@1 (fun b Switch Switch)
+      (Switch.and origin grant) Switch.on bearer))))))
+theorem Studio.frame
+  (forall bearer Switch (forall origin Switch (forall grant Switch
+    (Eq@1 Switch (Studio.post Switch.off bearer origin grant) Switch.off))))
+  by cases
+theorem Studio.origin
+  (forall grant Switch
+    (Eq@1 Switch (Studio.post Switch.on Switch.off Switch.off grant) Switch.off))
+  by cases
+theorem Studio.grant
+  (forall origin Switch
+    (Eq@1 Switch (Studio.post Switch.on Switch.off origin Switch.off) Switch.off))
+  by cases
+theorem Studio.browser
+  (Eq@1 Switch (Studio.post Switch.on Switch.off Switch.on Switch.on) Switch.on)
+  by rfl
+theorem Studio.bearer
+  (forall origin Switch (forall grant Switch
+    (Eq@1 Switch (Studio.post Switch.on Switch.on origin grant) Switch.on)))
+  by cases
+
+; wcRun calls wiEmit on success of the stage and equality of every
+; score byte. Count admissions, independently of client delivery.
+def Studio.step (forall n Nat (forall stage Switch (forall equal Switch Nat)))
+  (fun n Nat (fun stage Switch (fun equal Switch
+    (Switch.rec@1 (fun b Switch Nat) n (Nat.succ n) (Switch.and stage equal)))))
+theorem Studio.failed
+  (forall n Nat (forall equal Switch
+    (Eq@1 Nat (Studio.step n Switch.off equal) n)))
+  by intro n intro equal rfl
+theorem Studio.mismatch
+  (forall n Nat (forall stage Switch
+    (Eq@1 Nat (Studio.step n stage Switch.off) (Nat.succ n))))
+  by intro n intro stage exact
+    (Switch.rec@0 (fun b Switch (Eq@1 Nat (Studio.step n b Switch.off) n))
+      (Eq.refl@1 Nat n) (Eq.refl@1 Nat n) stage)
+theorem Studio.once
+  (forall n Nat
+    (Eq@1 Nat (Studio.step n Switch.on Switch.on) (Nat.succ n)))
+  by intro n rfl
+
+; trPress checks both profile and hold snapshots before igSet.
+; This models eligibility to call igSet, not scheduling or filesystem IO.
+def Studio.press (forall ready Switch (forall profile Switch (forall hold Switch Switch)))
+  (fun ready Switch (fun profile Switch (fun hold Switch
+    (Switch.and ready (Switch.and profile hold)))))
+theorem Studio.unconfigured
+  (forall profile Switch (forall hold Switch
+    (Eq@1 Switch (Studio.press Switch.off profile hold) Switch.off)))
+  by cases
+theorem Studio.profile
+  (forall hold Switch (Eq@1 Switch (Studio.press Switch.on Switch.off hold) Switch.off))
+  by cases
+theorem Studio.hold
+  (forall profile Switch (Eq@1 Switch (Studio.press Switch.on profile Switch.off) Switch.off))
+  by cases
+theorem Studio.current
+  (Eq@1 Switch (Studio.press Switch.on Switch.on Switch.on) Switch.on)
+  by rfl

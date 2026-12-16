@@ -1,0 +1,199 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text ucLead "<p class=\"lead\">Run a sample through four layers. The test model returns token IDs.</p>"
+text ucSolo "<small>All four layers run on this computer.</small>"
+text ucPolicy "<small>Worker <code>"
+text ucKnows "</code> can read the activations for layer 2.</small>"
+text ucInput "<div class=\"composer\"><label class=\"sr\" for=\"prompt\">Prompt</label><input id=\"prompt\" name=\"prompt\" required maxlength=\"512\" placeholder=\"Enter a short prompt\" autocomplete=\"off\"><div class=\"between\"><span class=\"model\">oi-tiny-1</span><select aria-label=\"Output length\" name=\"length\"><option value=\"4\">4 tokens</option><option value=\"12\" selected>12 tokens</option><option value=\"32\">32 tokens</option><option value=\"64\">64 tokens</option></select><button class=\"primary\">Run <span aria-hidden=\"true\">→</span></button></div></div></form>"
+text ucCaption "<div class=\"map\"><span class=\"sr\">Tile pipeline</span>"
+text ucStageHead "<ol class=\"legs\" aria-label=\"Layer placement\">"
+text ucStep "<li><span>"
+text ucStepName "</span><strong>"
+text ucStepEnd "</strong></li>"
+text ucPlacement "<input type=\"hidden\" name=\"placement\" value=\""
+text ucRailEnd "</ol>"
+text ucLayer01 "Layers 0–1"
+text ucLayer2 "Layer 2"
+text ucLayer3 "Layer 3"
+text ucApple "Apple CPU"
+text ucGrace "Grace CPU"
+text ucArm "Arm CPU"
+text ucAmd "RDNA 4"
+text ucIntel "Intel Xe2"
+text ucGb "SM121"
+text ucRef "Reference"
+text ucPinned "Pool worker"
+text ucDevice " · device"
+text ucSim " · simulation"
+text ucStatusHeader "<div class=\"intro result\"><div class=\"eyebrow\">oi-tiny-1</div><h1>Test <em>output.</em></h1><div class=\"output\" aria-live=\"polite\">"
+text ucStreamEnd "</div><div class=\"check\"><strong>0 ULP</strong><output>"
+text ucUnits " tokens · "
+text ucTimeEnd " ms</output></div><p class=\"sub\">All 32 scores matched the reference at every step.</p>"
+text ucReason "</div><p class=\"warn\" role=\"alert\">The worker stopped. These are the verified tokens so far.</p>"
+text ucBack "Back to Studio"
+text ucResults "<div class=\"spread running\">"
+text ucRepeat "<div class=\"line\">"
+text ucOnly "This computer"
+text ucDeviceCard "<section class=\"si-card\"><div class=\"between\"><h2>This computer</h2>"
+text ucInfo "</div><dl><dt>Processor</dt><dd>"
+text ucInfo2 "</dd><dt>Route</dt><dd>"
+text ucInfo3 "</dd><dt>Profile</dt><dd>"
+text ucInfo4 "</dd></dl>"
+text ucPaused "Paused"
+text ucManual "Sharing allowed"
+text ucActive "Local"
+text ucWorker "Split"
+text ucEmpty "None"
+text ucUse "Open pools"
+text ucLink "<details><summary>Local API</summary><div class=\"fields\"><code>POST /v1/chat/completions</code><p>Use the startup key as a bearer token. A selected worker receives activations.</p></div></details>"
+text ucStartHero "<div class=\"spread\"><div class=\"intro\"><h1>Open <em>Intelligence.</em></h1>"
+
+fn ucChip fd int tile ulong to void
+  if eq tile 0
+    whWrite fd ucApple
+  end
+  if eq tile 1
+    whWrite fd ucGrace
+  end
+  if eq tile 2
+    whWrite fd ucArm
+  end
+  if eq tile 3
+    whWrite fd ucAmd
+  end
+  if or eq tile 4 eq tile 5
+    whWrite fd ucIntel
+  end
+  if eq tile 6
+    whWrite fd ucGb
+  end
+  if eq tile 7
+    whWrite fd ucRef
+  end
+  if gt tile 7
+    whWrite fd ucPinned
+  end
+end
+
+fn ucLeg fd int label view uchar * tile ulong mode ulong to void
+  whWrite fd ucStep
+  whWrite fd label
+  whWrite fd ucStepName
+  ucChip fd tile
+  if eq mode 1
+    whWrite fd ucSim
+  end
+  if eq mode 2
+    whWrite fd ucDevice
+  end
+  whWrite fd ucStepEnd
+end
+
+fn ucMap fd int remote bool id ulong mode ulong to void
+  whWrite fd ucCaption
+  present = snScene fd
+  whWrite fd ucStageHead
+  t = tileLocalId
+  ucLeg fd ucLayer01 t 0
+  if remote
+    ucLeg fd ucLayer2 id mode
+  else
+    ucLeg fd ucLayer2 t 0
+  end
+  ucLeg fd ucLayer3 t 0
+  whWrite fd ucRailEnd
+  if present
+    whWrite fd snControl
+  end
+  whWrite fd uaEndBox
+end
+
+fn ucComposer fd int key view uchar 128 cfg view uchar 128 to void
+  digest = new uchar 32 0
+  wpPlacementHash cfg digest
+  uaBound fd wpChat key cfg 0
+  whWrite fd ucPlacement
+  whHex fd digest
+  whWrite fd uaEnd
+  whWrite fd ucInput
+  if ne leRead cfg WC_DEST 8 0
+    whWrite fd ucPolicy
+    whHex fd part cfg WC_PEER 8
+    whWrite fd ucKnows
+  end
+end
+
+fn ucHere fd int key view uchar 128 cfg view uchar 128 to void
+  n = ulong get cfg 0
+  whWrite fd ucDeviceCard
+  if eq n 0
+    uaPill fd uaBadge ucActive
+  else
+    if igHeld part cfg 1 n
+      uaPill fd uaPending ucPaused
+    else
+      uaPill fd uaBadge ucManual
+    end
+  end
+  whWrite fd ucInfo
+  ucChip fd tileLocalId
+  whWrite fd ucInfo2
+  if eq leRead cfg WC_DEST 8 0
+    whWrite fd ucOnly
+  else
+    whWrite fd ucWorker
+  end
+  whWrite fd ucInfo3
+  if eq n 0
+    whWrite fd ucEmpty
+  else
+    whWrite fd part cfg 1 n
+  end
+  whWrite fd ucInfo4
+  whWrite fd ucLink
+  whWrite fd uaCardEnd
+end
+
+fn ucShow fd int key view uchar 128 cfg view uchar 128 to void
+  remote = ne leRead cfg WC_DEST 8 0
+  whWrite fd ucStartHero
+  whWrite fd ucLead
+  ucComposer fd key cfg
+  if not remote
+    whWrite fd ucSolo
+  end
+  whWrite fd uaEndBox
+  ucMap fd remote 8 0
+  whWrite fd uaEndBox
+end
+
+fn ucStart fd int s view ulong 16 to void
+  put uaInChat 0 1
+  uaBegin fd
+  whWrite fd uaGate
+  whWrite fd uaMain
+  whWrite fd ucResults
+  ucMap fd eq get s 6 1 get s 8 get s 9
+  whWrite fd ucStatusHeader
+end
+
+fn ucFinish fd int s view ulong 16 to void
+  whWrite fd ucStreamEnd
+  whNum fd get s 0
+  whWrite fd ucUnits
+  whNum fd sub netNow get s 11
+  whWrite fd ucTimeEnd
+end
+
+fn ucAfter fd int key view uchar 128 cfg view uchar 128 to void
+  ucComposer fd key cfg
+  whWrite fd ucRepeat
+  uaOpen fd waHome key
+  uaAction fd uaButtonL ucBack
+  uaOpen fd uaPools key
+  uaAction fd uaButtonL ucUse
+  whWrite fd uaEndBox
+  whWrite fd uaEndBox
+  whWrite fd uaEndBox
+  uaFoot fd key 0
+  put uaInChat 0 0
+end

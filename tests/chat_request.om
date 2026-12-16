@@ -1,0 +1,57 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text jtGood "{\"model\":\"oi-tiny-1\", \"stream\":true,\"messages\":[{\"role\":\"system\",\"content\":\"Local\"},{\"content\":\"Red \\ud83c\\udf52\",\"role\":\"user\"}], \"stream_options\":{\"include_usage\":true}, \"max_completion_tokens\":8,\"temperature\":0.0,\"n\":1}"
+text jtValid "{\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}],\"model\":\"oi-tiny-1\"}"
+text jtInvalid "{\"model\":\"oi-tiny-1\",\"messages\":[{\"role\":\"user\",\"content\":\"\\ud800\"}]}"
+text jtReplay "{\"model\":\"oi-tiny-1\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":2,\"max_completion_tokens\":3}"
+text jtPrivate "{\"model\":\"oi-tiny-1\",\"messages\":[{\"role\":\"user\",\"content\":\"\\u002e\\u0073sh/id_ed25519\"}]}"
+text jtUnknown "{\"model\":\"oi-tiny-1\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"tools\":[]}"
+text jtRepeat "{\"model\":\"oi-tiny-1\",\"messages\":[{\"content\":\"a\",\"content\":\"b\"}]}"
+text jtExpected "Local\nRed 🍒"
+text jtDone "PASS JSON, UTF-8, surrogate pair, limits, decoded privacy, repeated fields and unsupported options\n"
+fn main to int
+  p = new uchar 512 0
+  j = new ulong 8 0
+  if ne argcnt 1
+    if not jcRead jtPrivate j p
+      ret 1
+    end
+    if not safePublicText part p 0 get j 4
+      ret 61
+    end
+    ret 0
+  end
+  if not jcRead jtGood j p
+    ret 2
+  end
+  if or ne get j 1 8 or ne get j 2 1 ne get j 7 1
+    ret 3
+  end
+  if not same part p 0 get j 4 jtExpected
+    ret 4
+  end
+  if not jcRead jtValid j p
+    ret 5
+  end
+  if or ne get j 4 5 ne get j 1 12
+    ret 6
+  end
+  if jcRead jtInvalid j p
+    ret 7
+  end
+  if jcRead jtReplay j p
+    ret 8
+  end
+  if jcRead jtUnknown j p
+    ret 9
+  end
+  if jcRead jtRepeat j p
+    ret 10
+  end
+  put p 0 192
+  put p 1 128
+  if jcUtf8 part p 0 2
+    ret 11
+  end
+  say jtDone
+  ret 0
+end

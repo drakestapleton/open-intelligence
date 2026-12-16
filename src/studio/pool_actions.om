@@ -1,0 +1,341 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Management uses the same pinned OMPL01 chain and exclusive files as
+note the CLI. A stale page may never sign for a different profile or epoch.
+text wpCreate "/create"
+text wpIdentity "/identity"
+text wpSelect "/select"
+text wpEnroll "/enroll"
+text wpInvite "/invite"
+text wpJoin "/join"
+text wpToggle "/toggle"
+text wpRevoke "/revoke"
+text wpPause "/pause"
+text wpResume "/resume"
+text wpLocal "/local"
+text wpRoute "/route"
+text wpChat "/chat"
+text wpName "name"
+text wpActive "active"
+text wpKey "key"
+text wpCode "code"
+text wpRole "role"
+text wpFlag "flag"
+text wpEpoch "epoch"
+text wpTo "to"
+text wpBind "bind"
+text wpPlacement "placement"
+
+fn wpNumber b view uchar * paramName view uchar * limit ulong to ulong
+  digits = new uchar 20 0
+  n = weParam b paramName digits
+  if or eq n 0 gt n 20
+    ret weNil
+  end
+  ret parseNum part digits 0 n limit
+end
+
+fn wpPeer b view uchar * peer edit uchar 32 to bool
+  word = new uchar 64 0
+  if ne weParam b wpKey word 64
+    ret false
+  end
+  if not hexRead word peer
+    ret false
+  end
+  ret validKey peer
+end
+
+fn wpMatches cfg view uchar 128 b view uchar * to bool
+  n = ulong get cfg 0
+  active = new uchar 40 0
+  if ne weParam b wpActive active n
+    ret false
+  end
+  ret same part cfg 1 n part active 0 n
+end
+
+note The first 96 bytes hold the profile, worker key and both endpoints.
+note The remaining bytes are view state. A grant authenticates the form.
+note This digest records which placement the user saw in this tab.
+fn wpPlacementHash cfg view uchar 128 digest edit uchar 32 to void
+  hashBytes part cfg 0 96 digest
+end
+
+fn wpSamePlacement cfg view uchar 128 b view uchar * to bool
+  raw = new uchar 64 0
+  expected = new uchar 32 0
+  posted = new uchar 32 0
+  if ne weParam b wpPlacement raw 64
+    ret false
+  end
+  if not hexRead raw posted
+    ret false
+  end
+  wpPlacementHash cfg expected
+  ret same expected posted
+end
+
+fn wpAddress b view uchar * paramName view uchar * to ulong
+  word = new uchar 21 0
+  n = weParam b paramName word
+  if gt n 21
+    ret noAddr
+  end
+  addr = netAddr part word 0 n
+  if not netPeer addr
+    ret noAddr
+  end
+  if lt and addr 65535 1024
+    ret noAddr
+  end
+  note Studio's direct route is for explicit private IPv4 peers only.
+  if or eq shr addr 40 10 eq shr addr 40 127
+    ret addr
+  end
+  if or eq shr addr 32 0xc0a8 eq shr addr 36 0xac1
+    ret addr
+  end
+  ret noAddr
+end
+
+fn wpLocalOnly cfg edit uchar 128 to void
+  for j ulong 48
+    put cfg add WC_PEER j 0
+  end
+end
+
+fn wpPin cfg edit uchar 128 b view uchar * me view uchar 32 m view uchar 65536 ix view ulong 8 to int
+  peer = new uchar 32 0
+  if not wpPeer b peer
+    ret 64
+  end
+  if not ncEdge m ix me peer false false
+    ret 65
+  end
+  remote = wpAddress b wpTo
+  local = wpAddress b wpBind
+  if or eq remote local or eq remote noAddr eq local noAddr
+    ret 64
+  end
+  copyTo cfg WC_PEER peer
+  leWrite cfg WC_DEST 8 remote
+  leWrite cfg WC_BIND 8 local
+  ret 0
+end
+
+fn wpNew name view uchar * identity bool seed edit uchar 32 to int
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  if ne loadSlot name 1 m -2
+    ret 74
+  end
+  if not entropy seed
+    ret 73
+  end
+  r = storeNew name 0 seed
+  if or ne r 0 identity
+    ret r
+  end
+  n = pmCreate m seed OI_DEFAULT
+  if ne pmGenesis m n ix 0
+    ret 61
+  end
+  ret storeNew name 1 part m 0 n
+end
+
+fn wpPick cfg edit uchar 128 path view uchar * b view uchar * to int
+  name = new uchar 40 0
+  nextC = new uchar 128 0
+  seed = new uchar 32 0
+  n = weParam b wpName name
+  if or eq n 0 gt n 40
+    ret 64
+  end
+  if not wcUse nextC part name 0 n
+    ret 64
+  end
+  r = int 0
+  if same path wpSelect
+    if ne loadSlot part name 0 n 0 seed 32
+      r = 66
+    end
+  else
+    r = wpNew part name 0 n same path wpIdentity seed
+  end
+  ntWipe seed
+  if eq r 0
+    copyTo cfg 0 nextC
+  end
+  ret r
+end
+
+note An existing member must be given the exact next signed epoch.
+fn wpAccept name view uchar * b view uchar * pk view uchar 32 to int
+  raw = new uchar 131280 0
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  old = new uchar 65536 0
+  a = new ulong 8 0
+  n = weParam b wpCode raw
+  if or eq n 0 gt n len raw
+    ret 64
+  end
+  while gt n 0 bound 131280
+    c = get raw sub n 1
+    if and ne c 13 ne c 10
+      break
+    end
+    n = sub n 1
+  end
+  r = inviteDecode part raw 0 n pk m ix
+  if ne r 0
+    ret r
+  end
+  if eq loadSlot name 1 old -2
+    ret storeNew name 1 part raw 0 n
+  end
+  slot = pmLoad name pk old a
+  if lt slot 0
+    ret int neg slot
+  end
+  amount = add get ix 7 96
+  r = pmAdvance old a m amount ix
+  if ne r 0
+    ret r
+  end
+  ret storeNew name ulong slot part m 0 amount
+end
+
+fn wpChange path view uchar * b view uchar * m edit uchar 65536 n ulong to ulong
+  if eq n 0
+    ret 0
+  end
+  if same path wpToggle
+    bit = wpNumber b wpFlag 16
+    if not or or eq bit OI_METER eq bit OI_VERIFY or eq bit OI_OVERFLOW eq bit OI_ONION
+      ret 0
+    end
+    flags = xor leRead m 46 8 bit
+    if not policyOK flags
+      ret 0
+    end
+    leWrite m 46 8 flags
+    ret n
+  end
+  peer = new uchar 32 0
+  ix = new ulong 8 0
+  if or not wpPeer b peer not pmIndex m n ix
+    ret 0
+  end
+  if same path wpRevoke
+    if eq pmFind m ix PM_MEM peer 0
+      ret 0
+    end
+    ret pmRevoke m n peer
+  end
+  if same path wpEnroll
+    ret pmEnroll m n peer wpNumber b wpRole 3
+  end
+  ret 0
+end
+
+fn wpUpdate path view uchar * b view uchar * seed view uchar 32 m view uchar 65536 ix view ulong 8 nextM edit uchar 65536 to ulong
+  pk = new uchar 32 0
+  nextIx = new ulong 8 0
+  ues_pubkey seed pk
+  if not same pk part m 14 32
+    if eq pmFind m ix PM_VOTE pk 0
+      ret 0
+    end
+  end
+  n = pmBegin m ix nextM
+  n = wpChange path b nextM n
+  if not pmSign nextM n seed
+    ret 0
+  end
+  if ne pmAdvance m ix nextM n nextIx 0
+    ret 0
+  end
+  ret n
+end
+
+fn wpIssue b view uchar * seed view uchar 32 m view uchar 65536 ix view ulong 8 code edit uchar 131280 to int
+  peer = new uchar 32 0
+  if not wpPeer b peer
+    ret 64
+  end
+  if eq inviteEncode m ix peer seed code 0
+    ret 65
+  end
+  ret 0
+end
+
+fn wpStore cfg view uchar 128 slot long revised view uchar 65536 z ulong to int
+  ret storeNew part cfg 1 ulong get cfg 0 ulong slot part revised 0 z
+end
+
+fn wpSigned cfg edit uchar 128 path view uchar * b view uchar * seed view uchar 32 code edit uchar 131280 to int
+  n = ulong get cfg 0
+  pk = new uchar 32 0
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  revised = new uchar 65536 0
+  ues_pubkey seed pk
+  if same path wpJoin
+    ret wpAccept part cfg 1 n b pk
+  end
+  slot = pmLoad part cfg 1 n pk m ix
+  if lt slot 0
+    ret int neg slot
+  end
+  if not pmActive m ix pk
+    ret 65
+  end
+  if ne wpNumber b wpEpoch 18446744073709551614 get ix 0
+    ret 74
+  end
+  if same path wpInvite
+    ret wpIssue b seed m ix code
+  end
+  if same path wpRoute
+    ret wpPin cfg b pk m ix
+  end
+  z = wpUpdate path b seed m ix revised
+  if eq z 0
+    ret 65
+  end
+  ret wpStore cfg slot revised z
+end
+
+fn wpAct cfg edit uchar 128 path view uchar * b view uchar * code edit uchar 131280 to int
+  if or same path wpCreate or same path wpIdentity same path wpSelect
+    ret wpPick cfg path b
+  end
+  if not wpMatches cfg b
+    ret 74
+  end
+  if same path wpLocal
+    wpLocalOnly cfg
+    ret 0
+  end
+  n = ulong get cfg 0
+  if eq n 0
+    ret 66
+  end
+  if or same path wpPause same path wpResume
+    ret igSet part cfg 1 n same path wpPause
+  end
+  seed = new uchar 32 0
+  if ne loadSlot part cfg 1 n 0 seed 32
+    ntWipe seed
+    ret 66
+  end
+  r = wpSigned cfg path b seed code
+  ntWipe seed
+  if eq r 0
+    if not or same path wpRoute same path wpInvite
+      wpLocalOnly cfg
+    end
+  end
+  ret r
+end

@@ -1,0 +1,357 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note One origin, one HTTP/1.1 request, one response, close. Headers end at
+note byte 8192 at the latest. No transfer coding, upgrades or continuations.
+const wePort ulong 18180
+const weNil ulong 18446744073709551615
+text weHost "127.0.0.1:"
+text weOrigin "http://127.0.0.1:"
+global weSelected ulong 1
+text weGet "GET "
+text wePost "POST "
+text weVersion " HTTP/1.1"
+text weHdrHost "host"
+text weHdrLen "content-length"
+text weHdrType "content-type"
+text weHdrTransfer "transfer-encoding"
+text weHdrEncoding "content-encoding"
+text weHdrUpgrade "upgrade"
+text weHdrExpect "expect"
+text weHdrOrigin "origin"
+text weHdrAuth "authorization"
+text weForm "application/x-www-form-urlencoded"
+text weJson "application/json"
+text weJson8 "application/json; charset=utf-8"
+text weBearer "Bearer "
+
+fn weLetter c uchar to bool
+  c = or c 32
+  ret and ge c 97 le c 122
+end
+
+fn weDigit c uchar to bool
+  ret and ge c 48 le c 57
+end
+
+fn weSlug c uchar to bool
+  ret or or weLetter c weDigit c or eq c 45 eq c 95
+end
+
+fn weFold value view uchar * word view uchar * to bool
+  if ne len value len word
+    ret false
+  end
+  for i ulong len value bound 8192
+    v = get value i
+    if and ge v 65 le v 90
+      v = add v 32
+    end
+    if ne v get word i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn weMatch value view uchar * key view uchar * to bool
+  if ne len value len key
+    ret false
+  end
+  d = uchar 0
+  for i ulong len key bound 64
+    d = or d xor get value i get key i
+  end
+  ret eq d 0
+end
+
+fn wePrefix b view uchar * word view uchar * to bool
+  if lt len b len word
+    ret false
+  end
+  ret same part b 0 len word word
+end
+
+
+fn weListenPort to ulong
+  if eq get weSelected 0 0
+    ret wePort
+  end
+  ret get weSelected 0
+end
+
+fn weSelect port ulong to bool
+  if or lt port 1024 gt port 65535
+    ret false
+  end
+  put weSelected 0 port
+  ret true
+end
+
+fn weEndpoint value view uchar * prefix view uchar * to bool
+  if not wePrefix value prefix
+    ret false
+  end
+  n = sub len value len prefix
+  if or lt n 4 gt n 5
+    ret false
+  end
+  if eq get value len prefix 48
+    ret false
+  end
+  ret eq parseNum part value len prefix n 65535 weListenPort
+end
+
+fn weField k view uchar * v view uchar * h edit ulong 16 key view uchar 128 to bool
+  if weFold k weHdrHost
+    if or ne get h 6 0 not weEndpoint v weHost
+      ret false
+    end
+    put h 6 1
+  end
+  if weFold k weHdrOrigin
+    if or ne get h 7 0 not weEndpoint v weOrigin
+      ret false
+    end
+    put h 7 1
+  end
+  if weFold k weHdrLen
+    if or ne get h 8 0 gt len v 6
+      ret false
+    end
+    put h 8 1
+    put h 4 parseNum v 188416
+    ret le get h 4 188416
+  end
+  if weFold k weHdrType
+    if ne get h 5 0
+      ret false
+    end
+    if weFold v weForm
+      put h 5 1
+      ret true
+    end
+    if or weFold v weJson weFold v weJson8
+      put h 5 2
+      ret true
+    end
+    ret false
+  end
+  if weFold k weHdrAuth
+    if or ne get h 9 0 not wePrefix v weBearer
+      ret false
+    end
+    put h 9 1
+    put h 3 0
+    if weMatch part v len weBearer sub len v len weBearer part key 0 64
+      put h 3 1
+    end
+  end
+  if or weFold k weHdrUpgrade weFold k weHdrExpect
+    ret false
+  end
+  ret not or weFold k weHdrTransfer weFold k weHdrEncoding
+end
+
+fn weLine line view uchar * h edit ulong 16 key view uchar 128 to bool
+  endAt = len line
+  sep = ulong 0
+  while lt sep endAt bound 8192
+    c = get line sep
+    if eq c 58
+      break
+    end
+    if not weSlug c
+      ret false
+    end
+    sep = add sep 1
+  end
+  if or eq sep 0 ge sep endAt
+    ret false
+  end
+  p = add sep 1
+  while lt p endAt bound 8192
+    if ne get line p 32
+      break
+    end
+    p = add p 1
+  end
+  while lt p endAt bound 8192
+    if ne get line sub endAt 1 32
+      break
+    end
+    endAt = sub endAt 1
+  end
+  ret weField part line 0 sep part line p sub endAt p h key
+end
+
+fn weTarget b view uchar * h edit ulong 16 to bool
+  p = len weGet
+  if wePrefix b wePost
+    p = len wePost
+    put h 0 1
+  else
+    if not wePrefix b weGet
+      ret false
+    end
+  end
+  if or le len b add p len weVersion gt len b 128
+    ret false
+  end
+  z = sub len b len weVersion
+  if or ne get b p 47 not same part b z len weVersion weVersion
+    ret false
+  end
+  for i ulong sub z p bound 128
+    c = get b add p i
+    if and and ne c 47 ne c 46 not weSlug c
+      ret false
+    end
+  end
+  put h 1 p
+  put h 2 sub z p
+  ret true
+end
+
+note h indexes method, path, path length, authorization (1 API),
+note body length, content type, host, origin, length seen, auth seen, spare,
+note header end, reserved.
+fn weHeaders b view uchar * h edit ulong 16 key view uchar 128 to bool
+  if or lt len b 16 gt len b 8192
+    ret false
+  end
+  for i ulong 16
+    put h i 0
+  end
+  pos = ulong 0
+  for j ulong 96
+    p = pos
+    while lt p len b bound 8192
+      c = get b p
+      if eq c 13
+        break
+      end
+      if or lt c 32 gt c 126
+        ret false
+      end
+      p = add p 1
+    end
+    if gt add p 2 len b
+      ret false
+    end
+    if ne get b add p 1 10
+      ret false
+    end
+    if eq j 0
+      if not weTarget part b 0 p h
+        ret false
+      end
+    else
+      if eq pos p
+        put h 11 add p 2
+        if or ne get h 11 len b ne get h 6 1
+          ret false
+        end
+        if eq get h 0 0
+          ret eq get h 4 0
+        end
+        if and ne get h 3 1 ne get h 7 1
+          ret false
+        end
+        ret and eq get h 8 1 ne get h 5 0
+      end
+      if not weLine part b pos sub p pos h key
+        ret false
+      end
+    end
+    pos = add p 2
+  end
+  ret false
+end
+
+fn weValue c uchar to uchar
+  if and ge c 65 le c 70
+    c = add c 32
+  end
+  ret nybble c
+end
+
+note Decode once. The caller splits fields before decoding. Duplicate
+note fields, malformed escaping, controls and truncation all fail closed.
+fn weDecode b view uchar * dst edit uchar * to ulong
+  p = ulong 0
+  z = ulong 0
+  while lt p len b bound 188416
+    if ge z len dst
+      ret weNil
+    end
+    c = get b p
+    p = add p 1
+    if eq c 37
+      if gt add p 2 len b
+        ret weNil
+      end
+      a = weValue get b p
+      d = weValue get b add p 1
+      if ge or a d 16
+        ret weNil
+      end
+      c = or shl a 4 d
+      p = add p 2
+    else
+      if eq c 43
+        c = 32
+      end
+    end
+    if or eq c 0 eq c 127
+      ret weNil
+    end
+    if and lt c 32 and ne c 10 ne c 13
+      ret weNil
+    end
+    put dst z c
+    z = add z 1
+  end
+  ret z
+end
+
+fn weParam b view uchar * name view uchar * dst edit uchar * to ulong
+  p = ulong 0
+  n = weNil
+  for k ulong 20
+    if ge p len b
+      ret n
+    end
+    s = p
+    while lt p len b bound 188416
+      if eq get b p 61
+        break
+      end
+      if not weSlug get b p
+        ret weNil
+      end
+      p = add p 1
+    end
+    if or eq s p eq p len b
+      ret weNil
+    end
+    e = p
+    p = add p 1
+    v = p
+    while lt p len b bound 188416
+      if eq get b p 38
+        break
+      end
+      p = add p 1
+    end
+    if same part b s sub e s name
+      if ne n weNil
+        ret weNil
+      end
+      n = weDecode part b v sub p v dst
+      if eq n weNil
+        ret weNil
+      end
+    end
+    p = add p 1
+  end
+  ret weNil
+end

@@ -8,7 +8,86 @@
 -j = add j 1
 -end
 +xmirror 0
-@@ -24351,0 +24347,27 @@
+@@ -9660,0 +9656,8 @@
++if eq get xtarget 0 1
++note Linux ordinary CALL. The 18 outbound slots belong to the caller.
++note Check all 144 bytes, CALL, saved RBP and the callee's 256-byte base
++note frame before touching RSP. The callee checks any extra spill area.
++xcheck 416
++xb 72 129 236
++xword 144
++else
+@@ -9661,0 +9665 @@
++end
+@@ -9667 +9671 @@
+-loadarg poolc s a_g 88 q a_g 88 add q 1
++xcarg poolc s a_g 88 q a_g 88 add q 1
+@@ -9670 +9674 @@
+-loadarg poolc add s 1 a_g 79 ux a_g 80 ux
++xcarg poolc add s 1 a_g 79 ux a_g 80 ux
+@@ -9681,0 +9686,9 @@
++r = ulong 255
++if eq get xtarget 0 1
++xsp 0 144
++put nslot 0 sl
++if ne hr 0
++r = destreg dst
++xstore 0 r
++end
++else
+@@ -9682,0 +9696 @@
++end
+@@ -23871,0 +23886,9 @@
++note A 32-bit destination zero-extends into its 64-bit register, flags intact.
++if and eq get xtarget 0 1 eq shr v 32 0
++if ge r 8
++emitb 65
++end
++emitb uchar add 184 and r 7
++xword v
++ret
++end
+@@ -23887,0 +23911,9 @@
++note Signed displacements in [-128,127] need one byte, including RBP and RSP.
++if and eq get xtarget 0 1 lt add off 128 256
++emitb uchar add add 64 shl and r 7 3 and b 7
++if eq and b 7 4
++emitb 36
++end
++emitb uchar and off 255
++ret
++end
+@@ -24326,0 +24359,3 @@
++if eq get xtarget 0 1
++xmem 139 0 5 add 16 mul r 8
++else
+@@ -24327,0 +24363 @@
++end
+@@ -24333,0 +24370,23 @@
++note Ordinary x86 Linux calls only. Read every argument from the intact
++note caller frame, including aliases and the second word of a slice.
++fn xcarg t ulong k ulong v ulong to void
++if ne get xtarget 0 1
++loadarg t k v
++ret
++end
++if eq k 6
++xaddr 0 v
++else
++if or eq k 3 eq k 7
++ximm 0 v
++else
++if eq k 10
++xmem 139 0 5 sub ulong 0 add 256 mul add v 1 8
++else
++xload 0 v
++end
++end
++end
++xmem 137 0 4 mul t 8
++end
++
+@@ -24351,0 +24411,27 @@
 +note OI x86linux. Copy exactly 18 private virtual registers between
 +note [RBP-8-8*j] and [RSP+8*j]. No stack growth, argument reordering or
 +note change to the frame contract. RAX is live on return. Use only the
@@ -36,9 +115,9 @@
 +emitb uchar and sub loop add get oc 0 1 255
 +end
 +
-@@ -24354,0 +24377 @@
+@@ -24354,0 +24441 @@
 +xmirror 1
-@@ -24358,8 +24380,0 @@
+@@ -24358,8 +24444,0 @@
 -end
 -j = ulong 0
 -while lt j 18

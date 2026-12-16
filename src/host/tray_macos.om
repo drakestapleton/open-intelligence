@@ -1,0 +1,199 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text tmKit "/System/Library/Frameworks/AppKit.framework/AppKit"
+text tmNS "NSApplication"
+text tmShared "sharedApplication"
+text tmPolicy "setActivationPolicy:"
+text tmFinish "finishLaunching"
+text tmBar "NSStatusBar"
+text tmSystem "systemStatusBar"
+text tmItem "statusItemWithLength:"
+text tmButton "button"
+text tmHold "retain"
+text tmDrop "release"
+text tmRemove "removeStatusItem:"
+text tmSetType "setButtonType:"
+text tmSetTitle "setTitle:"
+text tmSetImage "setImage:"
+text tmLeft "setImagePosition:"
+text tmSetTip "setToolTip:"
+text tmSetEnabled "setEnabled:"
+text tmSetState "setState:"
+text tmState "state"
+text tmNSImage "NSImage"
+text tmIcon "imageWithSystemSymbolName:accessibilityDescription:"
+text tmDate "NSDate"
+text tmPast "distantPast"
+text tmMode "kCFRunLoopDefaultMode"
+text tmNext "nextEventMatchingMask:untilDate:inMode:dequeue:"
+text tmSend "sendEvent:"
+text tmFlush "updateWindows"
+text tmName "OI"
+text tmIdle "circle.dotted"
+text tmReady "pause.circle"
+text tmHeld "play.circle.fill"
+text tmClicked "performClick:"
+text tmAttaching "Attaching local status item.\n"
+
+note AppKit is optional. Keep its objects on the main thread and drain
+note temporary objects every pass. No global event tap, timer or user input
+note observation. The status button latches only its own control action.
+global tmObjects ulong 16
+
+fn tmTell obj ulong sel view uchar * a ulong b ulong to ulong
+  ret maSend obj maSel sel a b
+end
+
+fn tmItemNew bar ulong to ulong
+  f = new uchar 4128 0
+  sel = maSel tmItem
+  if or eq sel 0 eq bar 0
+    ret 0
+  end
+  leWrite f 0 8 bar
+  leWrite f 8 8 sel
+  note NSVariableStatusItemLength is CGFloat(-1.0). AAPCS64 passes it in d0.
+  leWrite f 64 8 0xbff0000000000000
+  leWrite f 96 8 get maLib 3
+  ret macBridge 2 f
+end
+
+fn tmPaint status ulong symbol view uchar * label view uchar * to void
+  b = get tmObjects 3
+  hint = maCFString label
+  tag = maCFString symbol
+  pic = tmTell maClass tmNSImage tmIcon tag hint
+  title = maCFString tmName
+  a = tmTell b tmSetTip hint 0
+  c = tmTell b tmSetTitle title 0
+  d = tmTell b tmSetImage pic 0
+  e = tmTell b tmLeft 2 0
+  enable = ulong 1
+  if eq status 0
+    enable = 0
+  end
+  active = tmTell b tmSetEnabled enable 0
+  reset = tmTell b tmSetState 0 0
+  maRelease title
+  maRelease tag
+  maRelease hint
+end
+
+fn tmUpdate cfg view uchar 128 to void
+  state = trState cfg
+  if eq state 0
+    tmPaint 0 tmIdle trPick
+  end
+  if eq state 1
+    tmPaint 1 tmReady trPause
+  end
+  if eq state 2
+    tmPaint 2 tmHeld trResume
+  end
+  trSetView cfg state
+end
+
+fn trClose to void
+  if eq get tmObjects 0 0
+    ret
+  end
+  pool = maCall get maLib 4 0 0 0 0
+  item = get tmObjects 2
+  r = tmTell get tmObjects 1 tmRemove item 0
+  q = tmTell item tmDrop 0 0
+  maRelease get tmObjects 4
+  put tmObjects 0 0
+  done = maCall get maLib 5 pool 0 0 0
+end
+
+fn tmPrepare cfg view uchar 128 to bool
+  app = tmTell maClass tmNS tmShared 0 0
+  if eq app 0
+    ret false
+  end
+  accessory = tmTell app tmPolicy 1 0
+  if eq and accessory 255 0
+    ret false
+  end
+  start = tmTell app tmFinish 0 0
+  bar = tmTell maClass tmBar tmSystem 0 0
+  item = tmItemNew bar
+  button = tmTell item tmButton 0 0
+  if eq button 0
+    ret false
+  end
+  put tmObjects 0 app
+  put tmObjects 1 bar
+  put tmObjects 2 tmTell item tmHold 0 0
+  put tmObjects 3 button
+  put tmObjects 4 maCFString tmMode
+  put tmObjects 5 maSel tmNext
+  put tmObjects 6 maSel tmSend
+  put tmObjects 7 maSel tmFlush
+  put tmObjects 8 maSel tmState
+  put tmObjects 9 maClass tmDate
+  put tmObjects 10 maSel tmPast
+  for i ulong 11
+    if eq get tmObjects i 0
+      trClose
+      ret false
+    end
+  end
+  toggle = tmTell button tmSetType 2 0
+  tmUpdate cfg
+  ret true
+end
+
+fn trInit cfg view uchar 128 to bool
+  if not maBase
+    ret false
+  end
+  pool = maCall get maLib 4 0 0 0 0
+  ok = false
+  if ne maLoad tmKit 0
+    ok = tmPrepare cfg
+  end
+  done = maCall get maLib 5 pool 0 0 0
+  ret ok
+end
+
+fn tmEvents cfg view uchar 128 to void
+  f = new uchar 4128 0
+  app = get tmObjects 0
+  past = maSend get tmObjects 9 get tmObjects 10 0 0
+  leWrite f 0 8 app
+  leWrite f 8 8 get tmObjects 5
+  leWrite f 16 8 not ulong 0
+  leWrite f 24 8 past
+  leWrite f 32 8 get tmObjects 4
+  leWrite f 40 8 1
+  leWrite f 96 8 get maLib 3
+  for step ulong 24
+    event = macBridge 2 f
+    if eq event 0
+      break
+    end
+    sent = maSend app get tmObjects 6 event 0
+    if ne maSend get tmObjects 3 get tmObjects 8 0 0 0
+      break
+    end
+  end
+  if ne maSend get tmObjects 3 get tmObjects 8 0 0 0
+    rc = trPress cfg
+    tmUpdate cfg
+  else
+    if trChanged cfg
+      tmUpdate cfg
+    end
+  end
+  flush = maSend app get tmObjects 7 0 0
+end
+
+fn trPump cfg view uchar 128 to bool
+  if eq get tmObjects 0 0
+    ret false
+  end
+  pool = maCall get maLib 4 0 0 0 0
+  tmEvents cfg
+  done = maCall get maLib 5 pool 0 0 0
+  ret true
+end

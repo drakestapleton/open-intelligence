@@ -1,0 +1,161 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Output is derived from the greedy token IDs of the built-in probe.
+note It has no trained vocabulary. A token appears as t0 through t31.
+text wiModels "{\"object\":\"list\",\"data\":[{\"id\":\"oi-tiny-1\",\"object\":\"model\",\"created\":0,\"owned_by\":\"local\"}]}\n"
+text wiData "data: "
+text wiId "{\"id\":\"chatcmpl-"
+text wiCreated "\",\"created\":"
+text wiChunk ",\"object\":\"chat.completion.chunk\",\"model\":\"oi-tiny-1\",\"choices\":["
+text wiObject ",\"object\":\"chat.completion\",\"model\":\"oi-tiny-1\",\"choices\":["
+text wiRole "{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"logprobs\":null,\"finish_reason\":null}]}\n\n"
+text wiBegin "{\"index\":0,\"delta\":{\"content\":\""
+text wiEnd "\"},\"logprobs\":null,\"finish_reason\":null}]}\n\n"
+text wiStop "{\"index\":0,\"delta\":{},\"logprobs\":null,\"finish_reason\":\"length\"}]}\n\n"
+text wiMessage "{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\""
+text wiFinish "\"},\"logprobs\":null,\"finish_reason\":\"length\"}"
+text wiUsage "],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":"
+text wiTotal ",\"total_tokens\":"
+text wiClosed "}}\n"
+text wiSentinel "data: [DONE]\n\n"
+text wiIncomplete "data: {\"error\":{\"message\":\"Stage verification interrupted\",\"type\":\"server_error\",\"code\":\"interrupted\"}}\n\n"
+text wiSpace " "
+text wiT "t"
+text wiPath "X-OI-Pipeline: "
+text wiHere "local/0-1 local/2 local/3"
+text wiThere "local/0-1 peer/2 local/3"
+text wiSeedHeader "X-OI-Input-Token: "
+text wiLocalHeader "X-OI-Tile: "
+text wiPeerHeader "X-OI-Peer-Tile: "
+text wiStopMsg "Incomplete. The stage did not return a verified result."
+text wiTokenOpen "<span>"
+text wiTokenClose "</span>"
+
+note Stream state includes maximum, output format, seed token, clock, verified
+note count, usage option, worker tile/engine and whether headers were sent.
+fn wiPreamble fd int s view ulong 16 to void
+  if eq get s 2 1
+    whWrite fd wiData
+  end
+  whWrite fd wiId
+  whNum fd get s 5
+  whWrite fd wiCreated
+  whNum fd div get s 5 1000000000
+  if eq get s 2 1
+    whWrite fd wiChunk
+  else
+    whWrite fd wiObject
+  end
+end
+
+fn wiPiece fd int pos ulong token ulong to void
+  if ne pos 0
+    whWrite fd wiSpace
+  end
+  whWrite fd wiT
+  whNum fd token
+end
+
+fn wiBeginReply fd int s edit ulong 16 to void
+  put s 10 1
+  if eq get s 2 2
+    whBegin fd whOk whHtml
+  else
+    if eq get s 2 1
+      whBegin fd whOk whSse
+    else
+      whBegin fd whOk whData
+    end
+  end
+  whWrite fd wiSeedHeader
+  whNum fd get s 4
+  whBreak fd
+  whWrite fd wiLocalHeader
+  whNum fd get tileInfo 0
+  whBreak fd
+  if eq get s 6 1
+    whWrite fd wiPeerHeader
+    whNum fd get s 8
+    whBreak fd
+    whWrite fd wiPath
+    whLine fd wiThere
+  else
+    whWrite fd wiPath
+    whLine fd wiHere
+  end
+  whBreak fd
+  if eq get s 2 1
+    wiPreamble fd s
+    whWrite fd wiRole
+  end
+  if eq get s 2 2
+    ucStart fd s
+  end
+end
+
+fn wiEmit fd int s edit ulong 16 tokens edit uchar 64 token ulong to void
+  pos = get s 0
+  put tokens pos uchar token
+  put s 0 add pos 1
+  if eq get s 2 0
+    ret
+  end
+  if eq pos 0
+    wiBeginReply fd s
+  end
+  if eq get s 2 1
+    wiPreamble fd s
+    whWrite fd wiBegin
+    wiPiece fd pos token
+    whWrite fd wiEnd
+  else
+    whWrite fd wiTokenOpen
+    wiPiece fd pos token
+    whWrite fd wiTokenClose
+  end
+end
+
+fn wiCounts fd int n ulong to void
+  whWrite fd wiUsage
+  whNum fd n
+  whWrite fd wiTotal
+  whNum fd add 1 n
+  whWrite fd wiClosed
+end
+
+fn wiComplete fd int s edit ulong 16 tokens view uchar 64 to void
+  if eq get s 2 2
+    ucFinish fd s
+    ret
+  end
+  if eq get s 2 1
+    wiPreamble fd s
+    whWrite fd wiStop
+    if eq get s 7 1
+      wiPreamble fd s
+      wiCounts fd get s 0
+      whWrite fd lf
+    end
+    whWrite fd wiSentinel
+    ret
+  end
+  wiBeginReply fd s
+  wiPreamble fd s
+  whWrite fd wiMessage
+  for i ulong get s 0 bound 64
+    wiPiece fd i ulong get tokens i
+  end
+  whWrite fd wiFinish
+  wiCounts fd get s 0
+end
+
+fn wiInterrupted fd int s view ulong 16 to void
+  if eq get whStop 0 1
+    ret
+  end
+  if eq get s 2 1
+    whWrite fd wiIncomplete
+  end
+  if eq get s 2 2
+    whWrite fd ucReason
+  end
+end

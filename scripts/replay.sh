@@ -10,6 +10,7 @@ case "$name" in
   stage) root=affe3bdf79ef5529fccde99820e62bde658c82c111fe141d0083b55f0c02e038 ;;
   ledger) root=595c1fbd85c1d02e47ad552016de3e5990797e04a34f175a283fe37f828317f8 ;;
   transport) root=39bc1ba7a78cf24a3a2e5ea64ae1931c58c728e0087b0671a373f6ae14d47a64 ;;
+  studio) root=cf01a9711ac9dbb30d09c1be2638794fc2dc7802a1d78bc98b2023e5c1d9b82f ;;
   *) exit 64 ;;
 esac
 mkdir -p build

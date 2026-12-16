@@ -1,0 +1,146 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text uvTitle "Activity"
+text uvCaption "Verified work and local sharing controls."
+text uvBalance "Credits"
+text uvEmpty "<section class=\"si-card\"><h2>No signed ledger selected</h2><p>Open a pool you own to see its credit meter. A local check does not spend or earn credits.</p>"
+text uvNoAccess "<section class=\"si-card\"><h2>Owner ledger</h2><p>This device can verify its signed contributions. The owner keeps the current balance.</p></section>"
+text uvProblem "<div role=\"alert\" class=\"notice warn\">The ledger could not be verified. Balances are hidden.</div>"
+text uvStart "<section class=\"si-card\"><div class=\"between\"><h2>Credit meter</h2><span class=\"chip ok\"><i class=\"dot\"></i> Signature checks passed</span></div><div><output class=\"stat\">"
+text uvTotal "</output><p>Available credits in this pool</p></div><dl><dt>Settled jobs</dt><dd>"
+text uvOnHold "</dd><dt>Reserved jobs</dt><dd>"
+text uvEarners "</dd><dt>Accounts</dt><dd>"
+text uvZero "<p>There is no work recorded yet. Sponsor a verified job to give the first credit.</p>"
+text uvSummary "<small>Each paid job is worth one credit in this pool. The balance excludes pending reservations.</small>"
+text uvAccountCard "<section class=\"si-card\"><h2>Contributions</h2>"
+text uvTotalPaid " verified jobs · "
+text uvCredit " available · "
+text uvAudited " replays"
+text uvStrike "Quarantined"
+text uvTrack "<div class=\"track\" aria-hidden=\"true\">"
+text uvFill "<i class=\"earned\"></i>"
+text uvDim "<i></i>"
+text uvStage " of 3 probation runs"
+text uvPass "Probation complete"
+text uvMore "Use credits on the command line to check additional accounts."
+text uvLocal "<section class=\"si-card\"><h2>Sharing</h2><p>Pausing prevents this profile from contributing its next stage. Personal requests still work. Resuming keeps the idle, power and temperature checks in place.</p></section>"
+
+fn uvAccount fd int i ulong to void
+  idx = mul add 1 i 4
+  n = get ldCounters add idx 1
+  whWrite fd upMemberRow
+  whWrite fd uaRow
+  whWrite fd uaNum
+  whHex fd part ldKeys mul i 32 8
+  whWrite fd uaNumEnd
+  if ldDenied idx
+    uaPill fd uaPending uvStrike
+  end
+  whWrite fd uaEndBox
+  whWrite fd uaNum
+  whNum fd n
+  whWrite fd uvTotalPaid
+  whNum fd get ldCounters idx
+  whWrite fd uvCredit
+  whNum fd get ldCounters add idx 3
+  whWrite fd uvAudited
+  whWrite fd uaNumEnd
+  whWrite fd uvTrack
+  for k ulong 3
+    if lt k n
+      whWrite fd uvFill
+    else
+      whWrite fd uvDim
+    end
+  end
+  whWrite fd uaEndBox
+  whWrite fd uaNote
+  if ge n 3
+    whWrite fd uvPass
+  else
+    whNum fd n
+    whWrite fd uvStage
+  end
+  whWrite fd uaSmallEnd
+  whWrite fd uaEndBox
+end
+
+fn uvMeter fd int to void
+  n = get ldState 1
+  total = ulong 0
+  for i ulong n bound 6143
+    total = add total get ldCounters mul 4 add 1 i
+  end
+  whWrite fd uvStart
+  whNum fd total
+  whWrite fd uvTotal
+  whNum fd get ldState 5
+  whWrite fd uvOnHold
+  whNum fd get ldState 3
+  whWrite fd uvEarners
+  whNum fd n
+  whWrite fd upEndDL
+  if eq n 0
+    whWrite fd uvZero
+  else
+    whWrite fd uvSummary
+  end
+  whWrite fd uaCardEnd
+  if gt n 0
+    whWrite fd uvAccountCard
+    for i ulong 24
+      if ge i n
+        break
+      end
+      uvAccount fd i
+    end
+    if gt n 24
+      whWrite fd uvMore
+    end
+    whWrite fd uaCardEnd
+  end
+end
+
+fn uvLoad fd int key view uchar 128 name view uchar * to void
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  seed = new uchar 32 0
+  pk = new uchar 32 0
+  if or eq len name 0 eq loadSlot name 1 m -2
+    whWrite fd uvEmpty
+    uaOpen fd uaPools key
+    uaAction fd uaButtonO ucUse
+    whWrite fd uaCardEnd
+    ret
+  end
+  if ne loadSlot name 0 seed 32
+    ntWipe seed
+    whWrite fd uvProblem
+    ret
+  end
+  ues_pubkey seed pk
+  ntWipe seed
+  if lt pmLoad name pk m ix 0
+    whWrite fd uvProblem
+    ret
+  end
+  if not same pk part m 14 32
+    whWrite fd uvNoAccess
+    ret
+  end
+  ldTrust pk
+  if ne ldLoad name 0
+    whWrite fd uvProblem
+    ret
+  end
+  uvMeter fd
+end
+
+fn uvShow fd int key view uchar 128 cfg view uchar 128 to void
+  uaHeading fd uvTitle uvCaption
+  whWrite fd uaGrid
+  uvLoad fd key part cfg 1 ulong get cfg 0
+  whWrite fd uaAside
+  whWrite fd uvLocal
+  ucHere fd key cfg
+  whWrite fd uaGridEnd
+end
