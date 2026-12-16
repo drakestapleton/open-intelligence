@@ -42,6 +42,7 @@ grep -q 'policy=52' private
 for p in bob cedar dale; do
   run invite alice "$(run key "$p")" >ticket
   run join "$p" <ticket >joined
+  run always-ready "$p"
 done
 for p in alice bob cedar dale; do
   run onion-card "$p" >"$p.card"

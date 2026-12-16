@@ -1,0 +1,140 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Bring the two libSystem imports of seed/ng/src/a64.om:a6_macho to
+note the pinned OM-2 Mach-O layout. Extend the anonymous writable segment
+note by a page so the dyld pointers are separate from the seeded stack.
+text mfHash "353e59bad92e2eb559f4fc171cde9e55118a1e0552055e2567082b9439231247"
+
+fn mfCheck n ulong to void
+  nlNeed ge n 16384
+  nlNeed eq nlLoad 0 8 0x0100000cfeedfacf
+  nlNeed eq nlLoad 256 4 25
+  nlNeed eq nlLoad 304 8 0
+  nlNeed eq nlLoad 328 4 25
+  nlNeed eq nlLoad 400 4 0x80000022
+  nlNeed eq nlLoad 416 8 0
+  nlNeed eq nlLoad 448 4 2
+  nlNeed eq nlLoad 712 4 29
+  f = nlLoad 368 8
+  nlNeed eq f nlLoad 296 8
+  nlNeed eq and f 16383 0
+  nlNeed eq f nlLoad 152 8
+  nlNeed eq f nlLoad 456 4
+  nlNeed eq f nlLoad 464 4
+  nlNeed eq add f 16 nlLoad 720 4
+  nlNeed eq n add f nlLoad 376 8
+  nlNeed eq n add add f 16 nlLoad 724 4
+  nlNeed lt n sub len nlData 32
+  nlNeed lt f n
+  size = nlLoad 288 8
+  nlNeed eq and size 16383 0
+  nlNeed le size 536870912
+  nlNeed eq nlLoad 352 8 add add 4294967296 f size
+end
+
+fn mfBindings n ulong f ulong size ulong to void
+  for i ulong sub n f bound 4194304
+    off = sub sub n 1 i
+    put nlData add off 32 get nlData off
+  end
+  put nlAt 0 add n 32
+  put nlAt 1 add n 32
+  nlBack 288 8 add size 16384
+  nlBack 352 8 add nlLoad 352 8 16384
+  total = add nlLoad 376 8 32
+  nlBack 360 8 and add total 16383 not ulong 16383
+  nlBack 376 8 total
+  nlBack 416 4 f
+  nlBack 420 4 32
+  nlBack 456 4 add f 32
+  nlBack 464 4 add f 32
+  nlBack 720 4 add f 48
+  put nlAt 0 f
+  put nlAt 1 add f 32
+  nlBytes 8 0x65706f6c645f4011
+  nlBytes 4 0x7251006e
+  v = size
+  while ge v 128 bound 6
+    nlBytes 1 or 128 and v 127
+    v = shr v 7
+  end
+  nlBytes 1 v
+  nlBytes 8 0x6d79736c645f4090
+  nlBytes 2 0x9000
+  while lt get nlAt 0 get nlAt 1 bound 16
+    nlBytes 1 0
+  end
+end
+
+fn mfCond op ulong to ulong
+  nlWord or 0xf100001f shl op 10
+  p = get nlAt 0
+  nlWord 0
+  ret p
+end
+
+fn mfNext p ulong to void
+  nlBack p 4 or 0x54000001 shl sub get nlAt 0 p 3
+end
+
+fn mfImport dst ulong index ulong to void
+  pages = sub shr dst 12 shr get nlAt 0 12
+  nlNeed lt pages 1048576
+  nlWord or 0x90000010 or shl and pages 3 29 shl shr pages 2 5
+  nlWord or 0xf9400210 shl index 10
+  nlWord 0xd61f0200
+end
+
+note x0 selects the operation and x1 points to the owned frame. Arguments
+note 0..7, doubles 8..11, local API address 12, FP return 14, bytes at 128.
+note Preserve x19 and the seeded return address around the native call.
+fn mfEmit dst ulong to void
+  a = mfCond 0
+  nlWord 0x91020020
+  nlMov 1 2
+  mfImport dst 0
+  mfNext a
+  b = mfCond 1
+  nlWord 0xf9400020
+  nlWord 0x91020021
+  mfImport dst 1
+  mfNext b
+  c = mfCond 2
+  nlWord 0xa9bf7bf3
+  nlWord 0xaa0103f3
+  nlWord 0xf9403270
+  for i ulong 8
+    nlWord or 0xf9400260 or i shl i 10
+  end
+  for j ulong 4
+    nlWord or 0xfd400260 or j shl add j 8 10
+  end
+  nlWord 0xd63f0200
+  nlWord 0xfd003a60
+  nlWord 0xa8c17bf3
+  nlWord 0xd65f03c0
+  mfNext c
+  d = mfCond 3
+  nlWord 0x91020020
+  nlWord 0xd65f03c0
+  mfNext d
+  nlMov 0 0
+  nlWord 0xd65f03c0
+end
+
+fn main to int
+  n = nlRead
+  mfCheck n
+  f = nlLoad 368 8
+  size = nlLoad 288 8
+  a = nlFind f 800 0xf2a868c2d28ae622 mfHash
+  nlNeed and ge a 16384 eq and a 3 0
+  mfEmit add f size
+  mfBindings n f size
+  sent = ulong 0
+  while lt sent add n 32 bound 4194304
+    k = write 1 nlData sent sub add n 32 sent
+    nlNeed gt k 0
+    sent = add sent ulong k
+  end
+  ret 0
+end

@@ -1,0 +1,308 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Every stage is checked locally against the independent ordered path.
+note A sampled job additionally replays the whole request with a fresh KV
+note cache, without using the selected platform's native inner loop.
+fn ldFullReplay token ulong to bool
+  if ne get nrCounters 5 1536
+    ret false
+  end
+  w = new uchar 10880 0
+  x = new f32 16 0.0f32
+  logit = new f32 32 0.0f32
+  b = new uchar 128 0
+  if ne tinyLoad smallBuiltin 0 4 w 0
+    ret false
+  end
+  tinyReset
+  for i ulong 12
+    tinyEmbed token x
+    if ne tinyRun 0 4 i w x 0
+      ret false
+    end
+    tinyLogits x logit
+    tinyLogBytes logit b
+    if not same b part nrBuffered mul i 128 128
+      ret false
+    end
+    token = tinyGreedy logit
+  end
+  ret true
+end
+
+fn ldResult event edit uchar 296 chan view uchar 448 token ulong side uchar to int
+  if ne get nrCounters 5 1536
+    ret 61
+  end
+  if ne and get event 290 side 0
+    put tileReplay 0 1
+    check = ldFullReplay token
+    put tileReplay 0 0
+    tinyReset
+    if not check
+      ret 61
+    end
+    ok = sendAllBytes 2 ldLog
+  end
+  h = new uchar 32 0
+  shs_init
+  shs_update event 80 16
+  shs_update nrBuffered 0 1536
+  shs_final h
+  copyTo event 224 part chan NC_CERT 32
+  copyTo event 256 h
+  put event 288 LD_PAY
+  put event 289 side
+  put event 293 get chan 244
+  put event 294 get chan 247
+  put event 295 uchar get tileInfo 0
+  ret 0
+end
+
+fn ldBound chan view uchar 448 event view uchar 296 to bool
+  ret same part chan 96 32 part event 40 32
+end
+
+fn ldDispatch name view uchar * event edit uchar 296 token ulong to int
+  put nrTimings 0 nrNow
+  put nrCounters 4 0
+  primary = new uchar 448 0
+  standby = new uchar 448 0
+  sid = new uchar 16 0
+  copyTo sid 0 part event 80 16
+  put ncBilling 0 1
+  rc = nrDial primary name 3 sid
+  if and eq rc 0 not ldBlank part event 160 32
+    idx = ulong 5
+    if optIs 1 ldGive
+      idx = 6
+    end
+    rc = nrDial standby name idx sid
+    if and eq rc 0 not ldBound standby event
+      rc = 74
+    end
+  end
+  if and eq rc 0 not ldBound primary event
+    rc = 74
+  end
+  if eq rc 0
+    put nrBuffering 0 1
+    rc = nrGenerate primary standby name 12 token
+  end
+  if eq rc 0
+    if eq get nrCounters 0 1
+      rc = ldResult event standby token 2
+    else
+      rc = ldResult event primary token 1
+    end
+  end
+  nrStop primary
+  nrStop standby
+  put ncBilling 0 0
+  tinyReset
+  ret rc
+end
+
+fn ldRunJob name view uchar * seed view uchar 32 msg view uchar 244 epoch ulong slot ulong to int
+  event = new uchar 296 0
+  r = ldIssue event msg epoch
+  if ne r 0
+    ret r
+  end
+  if not sealCurrent name slot
+    ret 74
+  end
+  r = ldAppend name seed event
+  if ne r 0
+    ret r
+  end
+  nrDiscard
+  result = ldDispatch name event ulong get msg 176
+  if not sealCurrent name slot
+    result = 65
+  end
+  if ne result 0
+    ntWipe part event 224 64
+    ntWipe part event 293 3
+    put event 288 LD_VOID
+    put event 289 0
+    if ne get nrCounters 4 0
+      put event 288 LD_BAD
+      put event 289 uchar get nrCounters 4
+    end
+  end
+  r = ldAppend name seed event
+  if ne r 0
+    result = r
+  end
+  if eq result 0
+    if not sealCurrent name slot
+      result = 65
+    else
+      if not sendAllBytes 1 part nrBuffered 0 1536
+        result = 73
+      end
+    end
+  end
+  nrDiscard
+  ret result
+end
+
+fn ldCancel name view uchar * seed view uchar 32 to int
+  if or ne argcnt 3 ne get ldState 3 1
+    ret 74
+  end
+  e = new uchar 296 0
+  copyTo e 0 ldPending
+  put e 288 LD_VOID
+  ret ldAppend name seed e
+end
+
+note Local-only onboarding uses no remote compute and gives no public
+note inference entitlement. A new local identity can spend only its own CPU.
+fn ldStarter name view uchar * key view uchar 32 to int
+  token = optNum 3 31
+  if or ne argcnt 4 gt token 31
+    ret 64
+  end
+  path = new uchar 4096 0
+  n = profilePath name 1 path
+  if lt n 6
+    ret 64
+  end
+  copyTo path sub n 5 ldTrial
+  r = oiCreateFile part path 0 n key
+  if ne r 0
+    ret r
+  end
+  ret tinyLocal smallBuiltin 12 token
+end
+
+fn ldBook name view uchar * seed view uchar 32 m view uchar 65536 ix view ulong 8 slot ulong to int
+  digest = new uchar 32 0
+  me = new uchar 32 0
+  ues_pubkey seed me
+  ldTrust part m 14 32
+  if not pmActive m ix me
+    ret 65
+  end
+  if optIs 1 lhPaid
+    if ne argcnt 3
+      ret 64
+    end
+    hashBytes part m 0 add get ix 7 96 digest
+    ret lhReceipt me digest get ix 0
+  end
+  ticket = optIs 1 ldTicketCmd
+  if not ticket
+    if not same me ldRoot
+      ret 65
+    end
+    r = ldLoad name
+    if ne r 0
+      ret r
+    end
+    if or optIs 1 lhPin optIs 1 lhCompare
+      ret lhJournal name seed
+    end
+    if optIs 1 ldAbort
+      ret ldCancel name seed
+    end
+    if optIs 1 ldBalance
+      if or ne argcnt 4 not optKey 3 me
+        ret 64
+      end
+      ret ldShow me
+    end
+    if optIs 1 ldRead
+      if ne argcnt 3
+        ret 64
+      end
+      ret ldShow me
+    end
+  end
+  if or eq and get ix 1 OI_METER 0 ne and get ix 1 or OI_OPEN OI_ONION 0
+    ok = sendAllBytes 2 ldWarn
+    ret 65
+  end
+  hashBytes part m 0 add get ix 7 96 digest
+  msg = new uchar 244 0
+  if optIs 1 ldSpend
+    if and ne ldArgc 5 ne ldArgc 7
+      ret 64
+    end
+    if ne readToEnd 0 msg 244
+      ret 61
+    end
+  else
+    if ticket
+      if and ne argcnt 5 ne argcnt 6
+        ret 64
+      end
+    else
+      if and ne ldArgc 6 ne ldArgc 8
+        ret 64
+      end
+    end
+    rc = ldTicketMake seed digest msg
+    if ne rc 0
+      ret rc
+    end
+  end
+  v = ldTicketValid msg digest m ix
+  if ne v 0
+    ret v
+  end
+  if ticket
+    if or same me ldRoot not sealCurrent name slot
+      ret 65
+    end
+    say msg
+    ret 0
+  end
+  ret ldRunJob name seed msg get ix 0 slot
+end
+
+fn ldMain name view uchar * seed view uchar 32 to int
+  me = new uchar 32 0
+  ues_pubkey seed me
+  if optIs 1 lhInspect
+    ret lhInspectLocal me
+  end
+  if optIs 1 ldStart
+    ret ldStarter name me
+  end
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  slot = pmLoad name me m ix
+  if lt slot 0
+    ret int neg slot
+  end
+  ret ldBook name seed m ix ulong slot
+end
+
+fn ldCli to int
+  name = new uchar 4096 0
+  seed = new uchar 32 0
+  if lt argcnt 3
+    ret 64
+  end
+  n = argread 2 name 0 4096
+  if or lt n 1 gt n 4069
+    ret 64
+  end
+  if not tileLocal
+    ret 69
+  end
+  if optIs 1 ldOffer
+    put ncBilling 0 2
+    res = nrListen part name 0 ulong n
+    put ncBilling 0 0
+    ret res
+  end
+  if ne loadSlot part name 0 ulong n 0 seed 32
+    ret 66
+  end
+  r = ldMain part name 0 ulong n seed
+  ntWipe seed
+  ret r
+end

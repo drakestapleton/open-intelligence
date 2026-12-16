@@ -1,0 +1,110 @@
+; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+; Primitive families and eliminators from specs/native/induction.evp
+; at the Evidentia revision pinned in omc.lock. Empty initial environment.
+recursive Nat 0 0 2 Type
+ctor Nat.zero 0 Nat
+ctor Nat.succ 1 (forall n Nat Nat)
+rec Nat.rec@u
+  (forall motive (forall n Nat Sort@u)
+    (forall base (motive Nat.zero)
+      (forall step (forall n Nat (forall ih (motive n) (motive (Nat.succ n))))
+        (forall n Nat (motive n)))))
+
+inductive Eq@u_1 2 1 1
+  (forall A Sort@u_1 (forall a A (forall b A Prop)))
+ctor Eq.refl@u_1 0
+  (forall A Sort@u_1 (forall a A (Eq@u_1 A a a)))
+recK Eq.rec@u,u_1
+  (forall A Sort@u_1 (forall a A
+    (forall motive (forall b A (forall h (Eq@u_1 A a b) Sort@u))
+      (forall base (motive a (Eq.refl@u_1 A a))
+        (forall b A (forall h (Eq@u_1 A a b) (motive b h)))))))
+
+; Define addition by structural recursion on the second argument.
+def Count.plus (forall x Nat (forall y Nat Nat))
+  (fun x Nat (fun y Nat
+    (Nat.rec@1 (fun n Nat Nat) x (fun n Nat (fun sum Nat (Nat.succ sum))) y)))
+
+inductive Switch 0 0 2 Type
+ctor Switch.off 0 Switch
+ctor Switch.on 0 Switch
+rec Switch.rec@u
+  (forall P (forall b Switch Sort@u) (forall no (P Switch.off)
+    (forall yes (P Switch.on) (forall b Switch (P b)))))
+
+def Switch.and (forall a Switch (forall b Switch Switch))
+  (fun a Switch (fun b Switch
+    (Switch.rec@1 (fun x Switch Switch) Switch.off b a)))
+
+
+
+; The issuer spends only when it holds the live reservation, has no
+; quarantine, and matches the returned bytes. Both tests for selecting
+; a worker are eliminations on the same winning side.
+def Ledger.pay (forall live Switch (forall allowed Switch (forall bits Switch Switch)))
+  (fun live Switch (fun allowed Switch (fun bits Switch
+    (Switch.and live (Switch.and allowed bits)))))
+def Ledger.flip (forall a Switch Switch)
+  (fun a Switch (Switch.rec@1 (fun b Switch Switch) Switch.on Switch.off a))
+def Ledger.add (forall a Nat (forall winner Switch Nat))
+  (fun a Nat (fun winner Switch
+    (Switch.rec@1 (fun b Switch Nat) a (Nat.succ a) winner)))
+
+theorem Ledger.replayed
+  (forall allowed Switch (forall bits Switch
+    (Eq@1 Switch (Ledger.pay Switch.off allowed bits) Switch.off)))
+  by cases
+theorem Ledger.quarantined
+  (forall live Switch (forall bits Switch
+    (Eq@1 Switch (Ledger.pay live Switch.off bits) Switch.off)))
+  by cases
+theorem Ledger.changed
+  (forall live Switch (forall allowed Switch
+    (Eq@1 Switch (Ledger.pay live allowed Switch.off) Switch.off)))
+  by cases
+theorem Ledger.honest
+  (Eq@1 Switch (Ledger.pay Switch.on Switch.on Switch.on) Switch.on)
+  by rfl
+theorem Ledger.exclusive
+  (forall side Switch (forall paid Switch
+    (Eq@1 Switch (Switch.and (Switch.and side paid)
+      (Switch.and (Ledger.flip side) paid)) Switch.off)))
+  by cases
+theorem Ledger.oneWinner
+  (forall side Switch
+    (Eq@1 Nat (Ledger.add (Ledger.add Nat.zero side) side)
+      (Nat.succ Nat.zero)))
+  by cases
+theorem Ledger.recovery
+  (forall old Nat
+    (Eq@1 Nat (Ledger.add old Switch.on) (Nat.succ old)))
+  by intro old rfl
+theorem Ledger.noExtraPay
+  (forall old Nat
+    (Eq@1 Nat
+      (Ledger.add (Ledger.add old (Ledger.pay Switch.on Switch.on Switch.on))
+        (Ledger.pay Switch.off Switch.on Switch.on))
+      (Nat.succ old)))
+  by intro old rfl
+
+; When an operator veto arrives, dispatch is false regardless of available
+; capacity. A missing signal for an idle-only worker is a veto.
+def Guard.run (forall idle Switch (forall cool Switch (forall power Switch (forall free Switch Switch))))
+  (fun idle Switch (fun cool Switch (fun power Switch (fun free Switch
+    (Switch.and idle (Switch.and cool (Switch.and power free)))))))
+theorem Guard.busy
+  (forall cool Switch (forall power Switch (forall free Switch
+    (Eq@1 Switch (Guard.run Switch.off cool power free) Switch.off))))
+  by cases
+theorem Guard.hot
+  (forall idle Switch (forall power Switch (forall free Switch
+    (Eq@1 Switch (Guard.run idle Switch.off power free) Switch.off))))
+  by cases
+theorem Guard.low
+  (forall idle Switch (forall cool Switch (forall free Switch
+    (Eq@1 Switch (Guard.run idle cool Switch.off free) Switch.off))))
+  by cases
+theorem Guard.loaded
+  (forall idle Switch (forall cool Switch (forall power Switch
+    (Eq@1 Switch (Guard.run idle cool power Switch.off) Switch.off))))
+  by cases

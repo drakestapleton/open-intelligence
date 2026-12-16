@@ -1,0 +1,118 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Aggregate sensor readings only. A headless CPU worker can be admitted
+note as explicitly always-ready. An unknown idle state never means idle.
+text lsBat "/sys/class/power_supply/BAT"
+text lsPercent "/capacity"
+text lsTherm "/sys/class/thermal/thermal_zone"
+text lsTemp "/temp"
+text lsDrm "/sys/class/drm/card"
+text lsBusy "/device/gpu_busy_percent"
+global lsConn ulong 2
+
+fn lsRead base view uchar * index ulong suffix view uchar * limit ulong to ulong
+  name = new uchar 128 0
+  b = new uchar 32 0
+  if or gt index 9 gt add len base len suffix 127
+    ret add limit 2
+  end
+  copyTo name 0 base
+  put name len base uchar add index 48
+  copyTo name add len base 1 suffix
+  n = oiReadFile part name 0 add add len base 1 len suffix b
+  if eq n -2
+    ret add limit 1
+  end
+  if le n 0
+    ret add limit 2
+  end
+  if eq get b sub ulong n 1 10
+    n = sub n 1
+  end
+  value = parseNum part b 0 ulong n limit
+  if gt value limit
+    ret add limit 2
+  end
+  ret value
+end
+
+fn lsBattery to ulong
+  result = ulong 101
+  for i ulong 4
+    n = lsRead lsBat i lsPercent 100
+    if eq n 102
+      ret n
+    end
+    if lt n result
+      result = n
+    end
+  end
+  ret result
+end
+
+fn lsDegrees to ulong
+  peak = ulong 0
+  for i ulong 10
+    n = lsRead lsTherm i lsTemp 200000
+    if eq n 200002
+      ret 4
+    end
+    if and gt n peak le n 200000
+      peak = n
+    end
+  end
+  if eq peak 0
+    ret 4
+  end
+  if ge peak 85000
+    ret 2
+  end
+  if ge peak 78000
+    ret 1
+  end
+  ret 0
+end
+
+fn lsUtil to ulong
+  high = ulong 101
+  for i ulong 8
+    n = lsRead lsDrm i lsBusy 100
+    if eq n 102
+      ret 102
+    end
+    if and le n 100 or eq high 101 gt n high
+      high = n
+    end
+  end
+  ret high
+end
+
+fn lsIdleMs to ulong
+  until = add monons 12000000
+  if eq get lsConn 0 0
+    if lt ulong monons get lsConn 1
+      ret 18446744073709551615
+    end
+    fd = dbUser until
+    if lt fd 0
+      put lsConn 1 add ulong monons 1000000000
+      ret 18446744073709551615
+    end
+    put lsConn 0 add 1 ulong fd
+  end
+  active = int sub get lsConn 0 1
+  idle = dbIdleMs active until
+  if eq idle 18446744073709551615
+    r = fclose active
+    put lsConn 0 0
+    put lsConn 1 add ulong monons 1000000000
+  end
+  ret idle
+end
+
+fn osSense values edit ulong 4 to bool
+  put values 0 lsIdleMs
+  put values 1 lsBattery
+  put values 2 lsUtil
+  put values 3 lsDegrees
+  ret and le get values 1 101 and le get values 2 101 le get values 3 3
+end

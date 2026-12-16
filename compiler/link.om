@@ -1,0 +1,92 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Bounded file IO and pinned instruction slot selection.
+text nlError "incompatible executable or native slot\n"
+global nlData uchar 4194304
+global nlAt ulong 2
+
+fn nlNeed ok bool to void
+  if not ok
+    n = write 2 nlError 0 len nlError
+    exit 1
+  end
+end
+
+fn nlRead to ulong
+  pos = ulong 0
+  while lt pos len nlData bound 4194304
+    n = read 0 nlData pos sub len nlData pos
+    nlNeed ge n 0
+    if eq n 0
+      ret pos
+    end
+    pos = add pos ulong n
+  end
+  ret 0
+end
+
+fn nlLoad p ulong n ulong to ulong
+  w = ulong 0
+  for i ulong n bound 8
+    w = or w shl ulong get nlData add p i mul 8 i
+  end
+  ret w
+end
+
+fn nlFind n ulong width ulong marker ulong sig view uchar * to ulong
+  d = new uchar 32 0
+  nlNeed hexRead sig d
+  nlNeed gt n width
+  addr = ulong 0
+  for p ulong add 1 sub n width bound 4194304
+    if ne get nlData p uchar and marker 255
+      continue
+    end
+    if ne nlLoad p 8 marker
+      continue
+    end
+    for i ulong width bound 6636
+      put sh_dat i get nlData add p i
+    end
+    sh_all width
+    ok = true
+    for j ulong 32
+      if ne get d j get sh_dig j
+        ok = false
+      end
+    end
+    if ok
+      nlNeed and eq addr 0 ge p 120
+      addr = p
+    end
+  end
+  nlNeed ne addr 0
+  put nlAt 0 addr
+  put nlAt 1 add addr width
+  ret addr
+end
+
+fn nlBytes n ulong bits ulong to void
+  off = get nlAt 0
+  nlNeed le add off n get nlAt 1
+  for i ulong n bound 8
+    put nlData add off i uchar and shr bits mul i 8 255
+  end
+  put nlAt 0 add off n
+end
+
+fn nlWord bits ulong to void
+  nlBytes 4 bits
+end
+
+fn nlBack atByte ulong n ulong value ulong to void
+  resume = get nlAt 0
+  nlNeed le add atByte n resume
+  put nlAt 0 atByte
+  nlBytes n value
+  put nlAt 0 resume
+end
+
+fn nlMov reg ulong val ulong to void
+  nlNeed lt val 65536
+  nlWord or 0xd2800000 or reg shl val 5
+end

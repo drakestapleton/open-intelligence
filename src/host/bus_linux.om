@@ -1,0 +1,282 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note A bounded client for the calling user's local desktop bus. No TCP,
+note descriptor passing, system bus, subscription or event collection.
+text dbHome "/run/user/"
+text dbName "/bus"
+text dbAuth "AUTH EXTERNAL "
+text dbOk "OK "
+text dbStart "BEGIN"
+text dbDaemon "org.freedesktop.DBus"
+text dbPath "/org/freedesktop/DBus"
+text dbHello "Hello"
+text dbMutter "org.gnome.Mutter.IdleMonitor"
+text dbCore "/org/gnome/Mutter/IdleMonitor/Core"
+text dbIdle "GetIdletime"
+text dbBusID "GetId"
+global dbSerial ulong 2
+
+fn dbDigits uid ulong b edit uchar * to ulong
+  i = len b
+  while true bound 20
+    i = sub i 1
+    put b i uchar add 48 rem uid 10
+    uid = div uid 10
+    if eq uid 0
+      break
+    end
+  end
+  ret i
+end
+
+fn dbRead fd int b edit uchar * endNs long to bool
+  pos = ulong 0
+  while lt pos len b bound 512
+    now = monons
+    if or lt now 0 ge now endNs
+      ret false
+    end
+    if le waitio fd 1 sub endNs now 0
+      ret false
+    end
+    n = read fd b pos sub len b pos
+    if le n 0
+      ret false
+    end
+    pos = add pos ulong n
+  end
+  ret eq pos len b
+end
+
+fn dbAuthLocal fd int deadline long to bool
+  identity = new uchar 20 0
+  cmd = new uchar 128 0
+  cred = new uchar 12 0
+  if ne peercred fd cred 0 12 0
+    ret false
+  end
+  if ne leRead cred 4 4 ulong getuid
+    ret false
+  end
+  pos = dbDigits ulong getuid identity
+  copyTo cmd 1 dbAuth
+  p = add 1 len dbAuth
+  hexWrite cmd p part identity pos sub 20 pos
+  p = add p mul 2 sub 20 pos
+  leWrite cmd p 2 2573
+  if not sendAllBytes fd part cmd 0 add p 2
+    ret false
+  end
+  reply = new uchar 37 0
+  if not dbRead fd reply deadline
+    ret false
+  end
+  if or not same part reply 0 3 dbOk ne leRead reply 35 2 2573
+    ret false
+  end
+  copyTo cmd 0 dbStart
+  leWrite cmd 5 2 2573
+  ret sendAllBytes fd part cmd 0 7
+end
+
+fn dbRound n ulong to ulong
+  ret and add n 7 not ulong 7
+end
+
+fn dbString buf edit uchar * pos ulong s view uchar * to ulong
+  if or gt pos len buf gt add pos add len s 5 len buf
+    ret 0
+  end
+  leWrite buf pos 4 len s
+  copyTo buf add pos 4 s
+  put buf add add pos 4 len s 0
+  ret add pos add len s 5
+end
+
+fn dbField b edit uchar * prev ulong tag uchar value view uchar * to ulong
+  pos = dbRound prev
+  if or lt pos 16 gt add pos 8 len b
+    ret 0
+  end
+  put b pos tag
+  put b add pos 1 1
+  put b add pos 2 115
+  if eq tag 1
+    put b add pos 2 111
+  end
+  put b add pos 3 0
+  ret dbString b add pos 4 value
+end
+
+fn dbHeader b edit uchar * dest view uchar * path view uchar * method view uchar * to ulong
+  leWrite b 0 4 0x0102016c
+  s = add get dbSerial 0 1
+  if ge s 4294967296
+    s = 1
+  end
+  put dbSerial 0 s
+  leWrite b 8 4 s
+  p = dbField b 16 1 path
+  p = dbField b p 2 dest
+  p = dbField b p 3 method
+  ret dbField b p 6 dest
+end
+
+fn dbSend fd int b edit uchar * p ulong bytes ulong to bool
+  if or lt p 16 gt add dbRound p bytes len b
+    ret false
+  end
+  leWrite b 4 4 bytes
+  leWrite b 12 4 sub p 16
+  ret sendAllBytes fd part b 0 add dbRound p bytes
+end
+
+fn dbReplyID b view uchar * endPos ulong to ulong
+  p = ulong 16
+  found = ulong 0
+  while lt p endPos bound 64
+    if gt add p 4 endPos
+      ret 0
+    end
+    if ne get b add p 1 1
+      ret 0
+    end
+    tag = get b p
+    kind = get b add p 2
+    if ne get b add p 3 0
+      ret 0
+    end
+    p = add p 4
+    if eq kind 103
+      if ge p endPos
+        ret 0
+      end
+      p = add p add 2 ulong get b p
+    else
+      if gt add p 4 endPos
+        ret 0
+      end
+      value = leRead b p 4
+      p = add p 4
+      if eq kind 117
+        if eq tag 5
+          if ne found 0
+            ret 0
+          end
+          found = value
+        end
+      else
+        if and ne kind 111 ne kind 115
+          ret 0
+        end
+        p = add p add value 1
+      end
+    end
+    if gt p endPos
+      ret 0
+    end
+    p = dbRound p
+  end
+  ret found
+end
+
+fn dbReceive fd int b edit uchar * deadline long to ulong
+  if not dbRead fd part b 0 16 deadline
+    ret 0
+  end
+  if or ne get b 0 108 ne get b 3 1
+    ret 0
+  end
+  a = dbRound add 16 leRead b 12 4
+  n = add a leRead b 4 4
+  if gt n len b
+    ret 0
+  end
+  if not dbRead fd part b 16 sub n 16 deadline
+    ret 0
+  end
+  ret a
+end
+
+fn dbReply fd int b edit uchar * deadline long to ulong
+  for i ulong 16
+    body = dbReceive fd b deadline
+    if eq body 0
+      ret 0
+    end
+    if eq get b 1 4
+      continue
+    end
+    if ne get b 1 2
+      ret 0
+    end
+    if ne dbReplyID b add 16 leRead b 12 4 get dbSerial 0
+      ret 0
+    end
+    ret body
+  end
+  ret 0
+end
+
+fn dbRegister fd int deadline long to bool
+  if not dbAuthLocal fd deadline
+    ret false
+  end
+  b = new uchar 1024 0
+  p = dbHeader b dbDaemon dbPath dbHello
+  if not dbSend fd b p 0
+    ret false
+  end
+  off = dbReply fd b deadline
+  if or eq off 0 lt leRead b 4 4 7
+    ret false
+  end
+  ret eq get b add off 4 58
+end
+
+fn dbStartAt path view uchar * limit long to int
+  if or lt len path 2 gt len path 107
+    ret -1
+  end
+  data = new uchar 110 0
+  put data 0 1
+  copyTo data 2 path
+  fd = int socknew 1 2049 0
+  if lt fd 0
+    ret -1
+  end
+  if eq connect fd data 0 add len path 3 0
+    if dbRegister fd limit
+      ret fd
+    end
+  end
+  ignored = fclose fd
+  ret -1
+end
+
+fn dbUser deadline long to int
+  buf = new uchar 64 0
+  digits = new uchar 20 0
+  first = dbDigits ulong getuid digits
+  copyTo buf 0 dbHome
+  copyTo buf len dbHome part digits first sub 20 first
+  n = add len dbHome sub 20 first
+  copyTo buf n dbName
+  ret dbStartAt part buf 0 add n len dbName deadline
+end
+
+fn dbIdleMs fd int deadline long to ulong
+  b = new uchar 1024 0
+  p = dbHeader b dbMutter dbCore dbIdle
+  if not dbSend fd b p 0
+    ret 18446744073709551615
+  end
+  off = dbReply fd b deadline
+  if or eq off 0 ne leRead b 4 4 8
+    ret 18446744073709551615
+  end
+  idle = leRead b off 8
+  if gt idle 315360000000
+    ret 18446744073709551615
+  end
+  ret idle
+end

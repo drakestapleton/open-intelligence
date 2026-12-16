@@ -1,0 +1,180 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text ldTestOK "OMDN01 signed payout, duplicate, balance, standby, quarantine and sampling PASS\n"
+fn ldExample event edit uchar 296 id ulong to void
+  ntWipe event
+  leWrite event 0 8 get ldState 0
+  copyTo event 8 ldPrevious
+  put event 40 1
+  leWrite event 72 8 2
+  leWrite event 80 8 id
+  copyTo event 96 ldRoot
+  put event 128 1
+  put event 160 2
+  put event 192 7
+  put event 290 3
+  put event 291 12
+  put event 292 1
+end
+
+fn ldTestPay event edit uchar 296 to int
+  if ne ldAdvance event 0
+    ret 10
+  end
+  leWrite event 0 8 get ldState 0
+  put event 288 LD_PAY
+  put event 289 2
+  put event 224 1
+  put event 256 2
+  rc = ldAdvance event
+  if ne rc 0
+    ret 11
+  end
+  ret 0
+end
+
+fn lhTrial lease edit uchar 192 member view uchar 32 seed view uchar 32 want int to bool
+  key = new uchar 32 0
+  ues_pubkey seed key
+  copyTo lease 40 key
+  ctx = new uchar 16 0
+  copyTo ctx 0 lhContext
+  signature = new uchar 64 0
+  if not ntSign seed ctx part lease 0 128 signature
+    ret false
+  end
+  copyTo lease 128 signature
+  ret eq lhCheck lease key member 100 want
+end
+
+fn lhTrialAll seed view uchar 32 to bool
+  lease = new uchar 192 0
+  copyTo lease 0 lhMagic
+  put lease 6 1
+  a = new uchar 32 0
+  put a 0 97
+  member = new uchar 32 0
+  ues_pubkey a member
+  copyTo lease 8 member
+  leWrite lease 72 8 93
+  leWrite lease 80 8 200
+  leWrite lease 88 8 1000000
+  leWrite lease 96 8 5376
+  leWrite lease 104 8 2
+  if not lhTrial lease member seed 0
+    ret false
+  end
+  pk = new uchar 32 0
+  ues_pubkey seed pk
+  if or ne lhCheck lease pk member 90 62 ne lhCheck lease pk member 200 62
+    ret false
+  end
+  if ne lhCheck lease pk pk 100 61
+    ret false
+  end
+  put lease 130 xor get lease 130 1
+  if ne lhCheck lease pk member 100 61
+    ret false
+  end
+  put lease 112 3
+  if not lhTrial lease member seed 63
+    ret false
+  end
+  put lease 112 0
+  put lease 120 1
+  if not lhTrial lease member seed 63
+    ret false
+  end
+  put lease 120 0
+  put lease 104 1
+  if not lhTrial lease member seed 61
+    ret false
+  end
+  leWrite lease 88 8 0
+  leWrite lease 96 8 5120
+  ret lhTrial lease member seed 65
+end
+
+fn main to int
+  secret = new uchar 32 0
+  put secret 0 13
+  owner = new uchar 32 0
+  ues_pubkey secret owner
+  ldTrust owner
+  event = new uchar 296 0
+  parsed = new uchar 296 0
+  line = new uchar 1024 0
+  ldClear
+  ldExample event 1
+  r = ldTestPay event
+  if ne r 0
+    ret r
+  end
+  count = ldWrite event secret line
+  if ne argcnt 1
+    put line 52 xor get line 52 1
+    ret ldParse part line 0 count parsed
+  end
+  if ne ldParse part line 0 count parsed 0
+    ret 12
+  end
+  if not same event parsed
+    ret 13
+  end
+  first = ldAccount part event 128 32 false
+  second = ldAccount part event 160 32 false
+  if or ne get ldCounters first 0 ne get ldCounters second 1
+    ret 14
+  end
+  if ne ldAdvance parsed 74
+    ret 15
+  end
+  ldExample event 1
+  if ne ldAdvance event 74
+    ret 16
+  end
+  ldExample event 2
+  put event 290 0
+  if ne ldAdvance event 65
+    ret 17
+  end
+  for i ulong 3
+    ldExample event add i 3
+    if ne ldAdvance event 0
+      ret 18
+    end
+    put event 288 LD_BAD
+    put event 289 1
+    leWrite event 0 8 get ldState 0
+    if ne ldAdvance event 0
+      ret 19
+    end
+  end
+  ldExample event 6
+  if or ne ldAdvance event 65 ne get ldCounters first 0
+    ret 20
+  end
+  if or not ldDenied first ldDenied second
+    ret 21
+  end
+  hits = ulong 0
+  for j ulong 65536
+    if ne ldSample 2 j 1
+      ret 22
+    end
+    v = ldSample 3 j
+    if ne ge j 65520 eq v -1
+      ret 23
+    end
+    if eq v 1
+      hits = add hits 1
+    end
+  end
+  if ne mul hits 20 65520
+    ret 24
+  end
+  if not lhTrialAll secret
+    ret 25
+  end
+  say ldTestOK
+  ret 0
+end

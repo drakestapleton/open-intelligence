@@ -1,0 +1,32 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text maUnused "MissingFrameworkSymbol_OI_TEST"
+text maTestClass "NSProcessInfo"
+text maTestSel "processInfo"
+text maPassed "native Foundation and CoreFoundation calls PASS\n"
+fn main to int
+  if not maBase
+    ret 69
+  end
+  if ne argcnt 1
+    if eq maFind get maLib 0 maUnused 0
+      ret 61
+    end
+    ret 0
+  end
+  pool = maCall get maLib 4 0 0 0 0
+  obj = maSend maClass maTestClass maSel maTestSel 0 0
+  a = maCFString maTestClass
+  b = maCFString maTestClass
+  if or eq obj 0 or eq a 0 eq b 0
+    ret 62
+  end
+  ok = maCall get maLib 12 a b 0 0
+  maRelease a
+  maRelease b
+  pop = maCall get maLib 5 pool 0 0 0
+  if eq and ok 255 0
+    ret 63
+  end
+  say maPassed
+  ret 0
+end

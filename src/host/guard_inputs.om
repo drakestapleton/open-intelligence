@@ -1,0 +1,9 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Production inputs. Fault tests have their own executable.
+fn igInputs name view uchar * seq ulong values edit ulong 4 to bool
+  ret osSense values
+end
+
+fn igOutput name view uchar * rep edit uchar 196 to void
+  ret
+end

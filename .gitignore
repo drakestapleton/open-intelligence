@@ -6,3 +6,8 @@
 *.ompl
 *.oi-state
 .DS_Store
+*.omdn
+*.used
+*.hold
+*.desk
+*.ticket

@@ -1,0 +1,429 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note One journal per pool root. Reconstruct all balances from signatures.
+note A job occupies two immutable slots. Reserve before dispatch. Pay the
+note winner or refund the requester before any output leaves the coordinator.
+note Only a settled positive line uses the upstream OMDN01 envelope.
+text ldPrefix "OMDN01|oi=1|event="
+text ldPrivate "Open Intelligence journal 1|event="
+text ldPass "|trit=1"
+text ldJournal "|trit=0"
+text ldPk "|pk="
+text ldSig "|sig="
+text ldSuffix ".omdn"
+const LD_OPEN uchar 0
+const LD_PAY uchar 1
+const LD_BAD uchar 2
+const LD_VOID uchar 3
+const LD_MAX ulong 4096
+global ldRoot uchar 32
+global ldPrevious uchar 32
+global ldPending uchar 296
+global ldKeys uchar 196608
+global ldCounters ulong 24576
+global ldSeen uchar 98304
+global ldState ulong 8
+
+fn ldClear to void
+  for i ulong 8
+    put ldState i 0
+  end
+  put ldState 0 1
+  for j ulong 32
+    put ldPrevious j 0
+  end
+  for k ulong 296
+    put ldPending k 0
+  end
+end
+
+fn ldTrust root view uchar * to void
+  for i ulong 32
+    put ldRoot i get root i
+  end
+end
+
+fn ldChain line view uchar * to void
+  digest = new uchar 32 0
+  hashBytes line digest
+  for i ulong 32
+    put ldPrevious i get digest i
+  end
+end
+
+fn ldBlank b view uchar * to bool
+  for i ulong len b bound 1024
+    if ne get b i 0
+      ret false
+    end
+  end
+  ret true
+end
+
+note Offset into the four counters. Zero is reserved for an absent peer.
+fn ldAccount key view uchar * create bool to ulong
+  if or ne len key 32 ldBlank key
+    ret 0
+  end
+  n = get ldState 1
+  for i ulong n bound 6143
+    if same part ldKeys mul i 32 32 key
+      ret mul add i 1 4
+    end
+  end
+  if or not create ge n 6143
+    ret 0
+  end
+  for k ulong 32
+    put ldKeys add mul n 32 k get key k
+  end
+  put ldState 1 add n 1
+  pos = mul add n 1 4
+  for j ulong 4
+    put ldCounters add pos j 0
+  end
+  ret pos
+end
+
+fn ldDenied pos ulong to bool
+  ret or eq pos 0 ge get ldCounters add pos 2 3
+end
+
+fn ldBump pos ulong column ulong to void
+  ix = add pos column
+  put ldCounters ix add get ldCounters ix 1
+end
+
+note Same input range and rate as omega-mesh mv_spot_check. Sample from
+note private OS entropy without modulo bias. 65,520 is divisible by 20.
+fn ldSample prior ulong draw ulong to int
+  if lt prior 3
+    ret 1
+  end
+  if ge draw 65520
+    ret -1
+  end
+  if eq rem draw 20 0
+    ret 1
+  end
+  ret 0
+end
+
+fn ldSelect pos ulong to int
+  if ldDenied pos
+    ret -1
+  end
+  b = new uchar 2 0
+  for i ulong 8
+    if not entropy b
+      ret -1
+    end
+    r = ldSample get ldCounters add pos 1 leRead b 0 2
+    if ge r 0
+      ret r
+    end
+  end
+  ret -1
+end
+
+fn ldFresh event view uchar 296 to bool
+  n = get ldState 2
+  if or ge n 2048 ldBlank part event 80 16
+    ret false
+  end
+  for i ulong n bound 2048
+    if same part ldSeen mul i 48 48 part event 80 48
+      ret false
+    end
+  end
+  ret true
+end
+
+fn ldQualified who ulong audit uchar bit uchar to bool
+  if ldDenied who
+    ret false
+  end
+  ret or ge get ldCounters add who 1 3 ne and audit bit 0
+end
+
+note [seq, prev, roster hash, epoch, nonce, client, primary, backup,
+note request hash, certificate, result hash, operation, side, audit, positions,
+note model, reserved]. All multi-byte integers are unsigned little endian.
+fn ldReserve event view uchar 296 to int
+  if or ne get ldState 3 0 not ldFresh event
+    ret 74
+  end
+  if or eq leRead event 72 8 0 lt leRead event 72 8 get ldState 4
+    ret 74
+  end
+  if or ldBlank part event 40 32 ldBlank part event 192 32
+    ret 61
+  end
+  if or ne get event 291 12 or ne leRead event 292 4 1 ne get event 289 0
+    ret 61
+  end
+  if not ldBlank part event 224 64
+    ret 61
+  end
+  buyer = ldAccount part event 96 32 true
+  first = ldAccount part event 128 32 true
+  second = ldAccount part event 160 32 true
+  audit = get event 290
+  if or ldDenied buyer not ldQualified first audit 1
+    ret 65
+  end
+  if or eq buyer first or eq first second eq second buyer
+    ret 65
+  end
+  if eq second 0
+    if or gt audit 1 not ldBlank part event 160 32
+      ret 61
+    end
+  else
+    if or gt audit 3 not ldQualified second audit 2
+      ret 65
+    end
+  end
+  if not same ldRoot part event 96 32
+    funds = get ldCounters buyer
+    if eq funds 0
+      ret 65
+    end
+    put ldCounters buyer sub funds 1
+  end
+  n = get ldState 2
+  for k ulong 48
+    put ldSeen add mul n 48 k get event add 80 k
+  end
+  put ldState 2 add n 1
+  put ldState 3 1
+  put ldState 4 leRead event 72 8
+  for j ulong 296
+    put ldPending j get event j
+  end
+  ret 0
+end
+
+fn ldClose event view uchar 296 to int
+  if ne get ldState 3 1
+    ret 74
+  end
+  if not same part ldPending 40 184 part event 40 184
+    ret 74
+  end
+  if not same part ldPending 290 3 part event 290 3
+    ret 61
+  end
+  kind = get event 288
+  side = get event 289
+  buyer = ldAccount part event 96 32 false
+  first = ldAccount part event 128 32 false
+  second = ldAccount part event 160 32 false
+  if or gt side 3 and ge side 2 eq second 0
+    ret 61
+  end
+  if eq kind LD_PAY
+    if or gt get event 293 7 or gt get event 294 2 gt get event 295 7
+      ret 61
+    end
+    if ne and ge get event 293 3 le get event 293 6 ne get event 294 0
+      ret 61
+    end
+    if and eq get event 293 5 eq get event 294 2
+      ret 61
+    end
+    if or ldBlank part event 224 32 ldBlank part event 256 32
+      ret 61
+    end
+    if and ne side 1 ne side 2
+      ret 61
+    end
+    worker = first
+    if eq side 2
+      worker = second
+    end
+    ldBump worker 0
+    ldBump worker 1
+    if ne and get event 290 side 0
+      ldBump worker 3
+    end
+    put ldState 5 add get ldState 5 1
+  else
+    if or not ldBlank part event 224 64 not ldBlank part event 293 3
+      ret 61
+    end
+    if eq kind LD_BAD
+      if eq side 0
+        ret 61
+      end
+      if ne and side 1 0
+        ldBump first 2
+      end
+      if ne and side 2 0
+        ldBump second 2
+      end
+    else
+      if or ne kind LD_VOID ne side 0
+        ret 61
+      end
+    end
+    if not same part event 96 32 ldRoot
+      ldBump buyer 0
+    end
+  end
+  put ldState 3 0
+  ret 0
+end
+
+fn ldAdvance event view uchar 296 to int
+  seq = get ldState 0
+  if or gt seq LD_MAX ne leRead event 0 8 seq
+    ret 74
+  end
+  if not same part event 8 32 ldPrevious
+    ret 74
+  end
+  rc = int 0
+  if eq get event 288 LD_OPEN
+    rc = ldReserve event
+  else
+    rc = ldClose event
+  end
+  if eq rc 0
+    put ldState 0 add seq 1
+  end
+  ret rc
+end
+
+fn ldBody event view uchar 296 line edit uchar 1024 to ulong
+  pos = len ldPrivate
+  if eq get event 288 LD_PAY
+    copyTo line 0 ldPrefix
+    pos = len ldPrefix
+  else
+    copyTo line 0 ldPrivate
+  end
+  hexWrite line pos event
+  pos = add pos 592
+  if eq get event 288 LD_PAY
+    copyTo line pos ldPass
+  else
+    copyTo line pos ldJournal
+  end
+  ret add pos len ldPass
+end
+
+fn ldWrite event view uchar 296 seed view uchar 32 line edit uchar 1024 to ulong
+  sig = new uchar 64 0
+  n = ldBody event line
+  if not ntSign seed part lf 0 0 part line 0 n sig
+    ret 0
+  end
+  copyTo line n ldPk
+  hexWrite line add n 4 ldRoot
+  copyTo line add n 68 ldSig
+  hexWrite line add n 73 sig
+  put line add n 201 10
+  ret add n 202
+end
+
+fn ldParse line view uchar * event edit uchar 296 to int
+  if or lt len line 800 gt len line 1024
+    ret 61
+  end
+  off = len ldPrivate
+  if same part line 0 len ldPrefix ldPrefix
+    off = len ldPrefix
+  end
+  if not hexRead part line off 592 event
+    ret 61
+  end
+  exact = new uchar 1024 0
+  n = ldBody event exact
+  if ne len line add n 202
+    ret 61
+  end
+  copyTo exact n ldPk
+  hexWrite exact add n 4 ldRoot
+  copyTo exact add n 68 ldSig
+  if not same part exact 0 add n 73 part line 0 add n 73
+    ret 61
+  end
+  sig = new uchar 64 0
+  if or ne get line add n 201 10 not hexRead part line add n 73 128 sig
+    ret 61
+  end
+  if not ntVerify ldRoot part lf 0 0 part line 0 n sig
+    ret 61
+  end
+  ret 0
+end
+
+fn ldPath name view uchar * slot ulong path edit uchar 4096 to ulong
+  n = profilePath name slot path
+  if lt n 6
+    ret 0
+  end
+  copyTo path sub n 5 ldSuffix
+  ret n
+end
+
+fn ldLoad name view uchar * to int
+  ldClear
+  path = new uchar 4096 0
+  line = new uchar 1024 0
+  event = new uchar 296 0
+  for i ulong 4097
+    slot = add i 1
+    n = ldPath name slot path
+    bytes = oiReadFile part path 0 n line
+    if eq bytes -2
+      n = ldPath name add slot 1 path
+      if ne oiReadFile part path 0 n line -2
+        ret 74
+      end
+      ret 0
+    end
+    if or lt bytes 0 gt slot LD_MAX
+      ret 61
+    end
+    r = ldParse part line 0 ulong bytes event
+    if ne r 0
+      ret r
+    end
+    r = ldAdvance event
+    if ne r 0
+      ret r
+    end
+    ldChain part line 0 ulong bytes
+  end
+  ret 74
+end
+
+note A failed append invalidates this in-memory view. Each CLI operation
+note and Studio request reloads the authoritative history before proceeding.
+fn ldAppend name view uchar * seed view uchar 32 event edit uchar 296 to int
+  slot = get ldState 0
+  leWrite event 0 8 slot
+  copyTo event 8 ldPrevious
+  rc = ldAdvance event
+  if ne rc 0
+    ret rc
+  end
+  path = new uchar 4096 0
+  n = ldPath name slot path
+  line = new uchar 1024 0
+  z = ldWrite event seed line
+  if eq z 0
+    ret 61
+  end
+  check = new uchar 296 0
+  if ne ldParse part line 0 z check 0
+    ret 61
+  end
+  rc = oiCreateFile part path 0 n part line 0 z
+  if ne rc 0
+    ret rc
+  end
+  ldChain part line 0 z
+  ret 0
+end

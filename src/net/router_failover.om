@@ -6,11 +6,38 @@ text nrFirst "stage=2 position="
 text nrReady "worker ready tile="
 text nrBye "completed positions="
 text nrHop "standby promoted in ms="
+text nrTaken "standby committed at ns="
 text nrTimeout "Peer did not answer within the deadline.\n"
 text nrMatched "peer authenticated, tile="
 text nrDelay "discovery ms="
 text nrMsg "Use the explicit public-pool consent path for public jobs.\n"
+note Promotion, time, position, pace, authenticated bad sides, output length.
 global nrCounters ulong 6
+global nrBuffered uchar 8192
+global nrBuffering ulong 1
+
+fn nrDiscard to void
+  for i ulong get nrCounters 5 bound 8192
+    put nrBuffered i 0
+  end
+  put nrCounters 5 0
+  put nrBuffering 0 0
+end
+
+fn nrEmit raw view uchar 128 to void
+  if eq get nrBuffering 0 0
+    say raw
+    ret
+  end
+  pos = get nrCounters 5
+  if gt pos 8064
+    exit 61
+  end
+  for i ulong 128
+    put nrBuffered add pos i get raw i
+  end
+  put nrCounters 5 add pos 128
+end
 
 fn nrLog label view uchar * n ulong to void
   line = new uchar 128 0
@@ -44,9 +71,8 @@ fn nrSendStop chan view uchar 448 to void
   end
 end
 
-fn nrStepWorker chan view uchar 448 packet view uchar * weights view uchar * result edit uchar 236 seq ulong to int
+fn nrStepWorker chan view uchar 448 packet view uchar * weights view uchar * rep edit uchar 196 seq ulong to int
   req = new uchar 196 0
-  rep = new uchar 196 0
   h = new uchar 100 0
   sid = new uchar 16 0
   rc = ntOpen part chan NC_CLIENT 44 seq 4 packet req
@@ -57,10 +83,18 @@ fn nrStepWorker chan view uchar 448 packet view uchar * weights view uchar * res
   if not tinyContract h sid 2 3 sub seq 1
     ret 61
   end
-  rc = tinyServe req rep h weights
-  if ne rc 0
-    ret rc
+  ret tinyServe req rep h weights
+end
+
+fn nrReturn chan view uchar 448 name view uchar * seq ulong rep edit uchar 196 result edit uchar 236 to int
+  if not ncCurrent chan name
+    ret 65
   end
+  why = igCheck name seq
+  if ne why 0
+    ret igYield chan seq why
+  end
+  igOutput name rep
   if ne ntSeal part chan NC_SERVER 44 seq 4 rep result 236
     ret 61
   end
@@ -74,7 +108,7 @@ end
 
 note Handle OPEN and data retransmissions without touching KV or nonces.
 fn nrReceive chan view uchar 448 pair view uchar 177 last view uchar 236 packet edit uchar 236 seq ulong to int
-  n = ncRecv chan packet 90
+  n = ncRecv chan packet 12
   if eq n 88
     if same part packet 0 88 part pair 0 88
       ret 3
@@ -108,6 +142,9 @@ fn nrWorker chan view uchar 448 name view uchar * pair view uchar 177 w view uch
   msg = new uchar 236 0
   result = new uchar 236 0
   last = new uchar 236 0
+  rep = new uchar 196 0
+  put igState 0 igRoleOf name chan
+  put igState 3 0
   seq = ulong 1
   endMs = add netNow 10000
   tinyReset
@@ -121,6 +158,10 @@ fn nrWorker chan view uchar 448 name view uchar * pair view uchar 177 w view uch
     rc = nrReceive chan pair last msg seq
     if not ncCurrent chan name
       ret 65
+    end
+    why = igCheck name seq
+    if ne why 0
+      ret igYield chan seq why
     end
     if eq rc 3
       ok = ncSend chan part pair 88 89
@@ -138,7 +179,10 @@ fn nrWorker chan view uchar 448 name view uchar * pair view uchar 177 w view uch
     if gt seq 64
       ret 77
     end
-    rc = nrStepWorker chan msg w result seq
+    rc = nrStepWorker chan msg w rep seq
+    if eq rc 0
+      rc = nrReturn chan name seq rep result
+    end
     if ne rc 0
       ret rc
     end
@@ -163,6 +207,7 @@ fn nrServe chan edit uchar 448 name view uchar * to int
   if ne rc 0
     ret rc
   end
+  igWarm
   nrLog nrReady get tileInfo 0
   rc = ncServeHello chan name pair 60000
   if ne rc 0
@@ -189,9 +234,15 @@ fn nrCall chan edit uchar 448 h view uchar 100 x edit f32 16 seq ulong to int
   end
   rc = ntOpen part chan NC_SERVER 44 seq 4 rx reply
   if ne rc 0
+    if eq ntOpen part chan NC_SERVER 44 seq 5 rx reply 0
+      ret 76
+    end
     ret rc
   end
-  ret ppUnpack reply h x
+  if ne ppUnpack reply h x 0
+    ret 79
+  end
+  ret 0
 end
 fn nrForward chan edit uchar 448 pos ulong x edit f32 16 to int
   seq = leRead chan NC_SEQ 8
@@ -208,9 +259,20 @@ fn nrForward chan edit uchar 448 pos ulong x edit f32 16 to int
   ret nrCall chan h x seq
 end
 
-fn nrRouted primary edit uchar 448 standby edit uchar 448 pos ulong x edit f32 16 to int
+note Only authenticated stage replies count toward quarantine. Routing,
+note revocation and capacity failures are never treated as a bad answer.
+fn nrChecked chan edit uchar 448 pos ulong x edit f32 16 expected view f32 16 side ulong to int
+  r = nrForward chan pos x
+  if or eq r 79 and eq r 0 not nrAccept expected x
+    put nrCounters 4 or get nrCounters 4 side
+    ret 61
+  end
+  ret r
+end
+
+fn nrRouted primary edit uchar 448 standby edit uchar 448 pos ulong x edit f32 16 expected view f32 16 to int
   if eq get nrCounters 0 1
-    ret nrForward standby pos x
+    ret nrChecked standby pos x expected 2
   end
   have = ne leRead standby NC_SEQ 8 0
   alternate = new f32 16 0.0f32
@@ -218,19 +280,19 @@ fn nrRouted primary edit uchar 448 standby edit uchar 448 pos ulong x edit f32 1
     put alternate i get x i
   end
   start = netNow
-  r = nrForward primary pos x
+  r = nrChecked primary pos x expected 1
   if not have
     ret r
   end
-  t = nrForward standby pos alternate
+  t = nrChecked standby pos alternate expected 2
   if ne t 0
-    if and eq t 75 eq r 0
+    if and or eq t 75 eq t 76 eq r 0
       leWrite standby NC_SEQ 8 0
       ret 0
     end
     ret t
   end
-  if eq r 75
+  if or eq r 75 eq r 76
     elapsed = sub netNow start
     if gt elapsed 1500
       ret 75
@@ -238,6 +300,7 @@ fn nrRouted primary edit uchar 448 standby edit uchar 448 pos ulong x edit f32 1
     put nrCounters 0 1
     put nrCounters 1 elapsed
     put nrCounters 2 pos
+    nrLog nrTaken nrNow
     nrLog nrHop elapsed
     for j ulong 16
       put x j get alternate j
@@ -265,19 +328,19 @@ fn nrStage primary edit uchar 448 standby edit uchar 448 w view uchar * pos ulon
   for j ulong 16
     put expected j get x j
   end
+  put tileReplay 0 1
+  rc = tinyRun 2 3 pos part w 5440 2720 expected
+  put tileReplay 0 0
+  if ne rc 0
+    ret rc
+  end
   startNs = nrNow
-  rc = nrRouted primary standby pos x
+  rc = nrRouted primary standby pos x expected
   if ne rc 0
     ret rc
   end
   if eq pos 0
     nrLog nrTransferTime sub nrNow startNs
-  end
-  put tileReplay 0 1
-  rc = tinyRun 2 3 pos part w 5440 2720 expected
-  put tileReplay 0 0
-  if or ne rc 0 not nrAccept expected x
-    ret 61
   end
   ret tinyRun 3 4 pos part w 8160 2720 x
 end
@@ -296,6 +359,7 @@ fn nrGenerate primary edit uchar 448 standby edit uchar 448 name view uchar * st
   end
   tinyReset
   put nrCounters 0 0
+  put nrCounters 4 0
   put nrTimings 2 0
   if optIs 1 nrAutoCmd
     if not nrPlan w
@@ -320,7 +384,7 @@ fn nrGenerate primary edit uchar 448 standby edit uchar 448 name view uchar * st
     end
     tinyLogits x logits
     tinyLogBytes logits raw
-    say raw
+    nrEmit raw
     if eq pos 0
       nrLog nrFirstTime sub nrNow get nrTimings 0
     end

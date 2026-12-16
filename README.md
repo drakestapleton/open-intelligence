@@ -62,9 +62,13 @@ When the test is over, remove the laptop. In the single-machine example, run the
 
 [The transport guide](docs/TRANSPORT.md) covers automatic placement, warm standby, direct connections, the broker, optional private circuits and Bazinga checkpoints.
 
+## Contribute a stage
+
+Run `open-intelligence sensors` to check local readiness. Pause a worker with `open-intelligence pause laptop` and resume with `open-intelligence resume laptop`. A new laptop profile defaults to idle-only. Credit sharing is optional in private pools. [Earn, spend and verify a contribution](docs/CONTRIBUTING-COMPUTE.md).
+
 ## How the pieces fit
 
-Signed membership, invitations, co-administration, revocation, prompt screening and the built-in model work across enrolled machines. Contribution accounting, the local dashboard and open-weight releases follow in that order. Use a private directory for local worker pipes. A certificate describes a program. It cannot identify who ran it or which physical device they used.
+Signed membership, invitations, co-administration, revocation, prompt screening and the built-in model work across enrolled machines. A private pool can meter work with signed receipts, replay stages, promote a standby and quarantine repeated bad results. The dashboard and open-weight models are the next steps. Use a private directory for local worker pipes. A certificate describes a program. It cannot identify who ran it or which physical device they used.
 
 Private pools start with public overflow disabled. The `public-check` command only previews what the local filter would release. A positive result requires pool policy, a local opt-in, per-request consent, and a clean prompt. Treat prompts and intermediate activations as sensitive on any participating device.
 

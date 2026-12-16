@@ -263,7 +263,17 @@ fn ncOpen chan edit uchar 448 sid view uchar 16 to int
   if not same part ack 0 16 sid
     ret 61
   end
-  chip = ulong get ack 16
+  chip = and ulong get ack 16 15
+  mode = shr ulong get ack 16 4
+  if or gt mode 2 gt chip 7
+    ret 61
+  end
+  if ne and ge chip 3 le chip 6 ne mode 0
+    ret 61
+  end
+  if and eq chip 5 eq mode 2
+    ret 61
+  end
   if not tileInit chip
     ret 61
   end
@@ -276,6 +286,7 @@ fn ncOpen chan edit uchar 448 sid view uchar 16 to int
   end
   copyTo chan NC_ID sid
   put chan 244 uchar chip
+  put chan 247 uchar mode
   copyTo chan NC_CERT part ack 17 32
   leWrite chan NC_SEQ 8 1
   ret 0
@@ -291,7 +302,7 @@ fn ncAcknowledge chan edit uchar 448 req view uchar 88 reply edit uchar 89 to bo
   end
   ack = new uchar 49 0
   copyTo ack 0 part payload 32 16
-  put ack 16 uchar get tileInfo 0
+  put ack 16 uchar or get tileInfo 0 shl get dispatchMode 0 4
   copyTo ack 17 tileCertSha
   if ne ntSeal part chan NC_SERVER 44 0 2 ack reply 89
     ret false

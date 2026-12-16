@@ -1,0 +1,250 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note One local veto before each tile stage and before returning its result.
+note 60 seconds quiet time for an idle-only contributor. The 85 C threshold
+note is omega-wattd's default ceiling. Only observations, no actuator writes.
+text igStatus "sensors"
+text igPrefix "idle-ms="
+text igBat " battery="
+text igGPU " gpu="
+text igHeat " thermal="
+text igRole " default-role="
+text igWhy " paused="
+text igOn "always-ready"
+text igOff "idle-only"
+text igOverride ".desk"
+text igPause "pause"
+text igResume "resume"
+text igSuffix ".hold"
+text igManual "operator\n"
+text igHandoff "yield at position="
+text igLog "pause reason="
+text igDelay "local yield ns="
+text igHelp "  sensors | pause PROFILE | resume PROFILE | always-ready PROFILE | idle-only PROFILE\n"
+global igState ulong 8
+
+fn igDefault values view ulong 4 to ulong
+  if eq get values 1 101
+    ret 2
+  end
+  ret 1
+end
+
+fn igEvaluate values view ulong 4 role ulong needsGpu bool to ulong
+  idle = get values 0
+  battery = get values 1
+  gpu = get values 2
+  heat = get values 3
+  if or eq role 0 gt role 2
+    ret 7
+  end
+  if or gt battery 101 or gt gpu 101 gt heat 3
+    ret 7
+  end
+  if ge heat 2
+    ret 4
+  end
+  if lt battery 80
+    ret 2
+  end
+  if and le gpu 100 ge gpu 80
+    ret 3
+  end
+  if and eq gpu 101 or needsGpu eq role 1
+    ret 7
+  end
+  if eq role 1
+    if eq idle 18446744073709551615
+      ret 7
+    end
+    if lt idle 60000
+      ret 1
+    end
+  end
+  ret 0
+end
+
+fn igMeasure to int
+  v = new ulong 4 0
+  ok = osSense v
+  role = igDefault v
+  say igPrefix
+  printNum get v 0
+  say igBat
+  printNum get v 1
+  say igGPU
+  printNum get v 2
+  say igHeat
+  printNum get v 3
+  say igRole
+  printNum role
+  say igWhy
+  printNum igEvaluate v role false
+  say lf
+  if not ok
+    ret 69
+  end
+  ret 0
+end
+
+fn igPath name view uchar * path edit uchar 4096 to ulong
+  n = profilePath name 1 path
+  if lt n 6
+    ret 0
+  end
+  copyTo path sub n 5 igSuffix
+  ret n
+end
+
+fn igHeld name view uchar * to bool
+  path = new uchar 4096 0
+  b = new uchar 16 0
+  n = igPath name path
+  ret ne oiReadFile part path 0 n b -2
+end
+
+fn igFlag name view uchar * paused bool ready bool to int
+  seed = new uchar 32 0
+  if ne loadSlot name 0 seed 32
+    ret 66
+  end
+  ntWipe seed
+  path = new uchar 4096 0
+  n = igPath name path
+  if eq n 0
+    ret 64
+  end
+  if ready
+    copyTo path sub n 5 igOverride
+  end
+  if paused
+    if and not ready igHeld name
+      ret 0
+    end
+    ret oiCreateFile part path 0 n igManual
+  end
+  b = new uchar 16 0
+  r = oiReadFile part path 0 n b
+  if eq r -2
+    ret 0
+  end
+  if or ne r long len igManual not same part b 0 len igManual igManual
+    ret 61
+  end
+  if ne unlink path 0 n 0
+    ret 73
+  end
+  ret 0
+end
+
+fn igSet name view uchar * paused bool to int
+  ret igFlag name paused false
+end
+
+fn igAllowed name view uchar * to bool
+  path = new uchar 4096 0
+  b = new uchar 16 0
+  n = igPath name path
+  if lt n 6
+    ret false
+  end
+  copyTo path sub n 5 igOverride
+  if ne oiReadFile part path 0 n b long len igManual
+    ret false
+  end
+  ret same part b 0 len igManual igManual
+end
+
+fn igCli to int
+  if optIs 1 igStatus
+    if ne argcnt 2
+      ret 64
+    end
+    ret igMeasure
+  end
+  path = new uchar 4096 0
+  if ne argcnt 3
+    ret 64
+  end
+  n = argread 2 path 0 4096
+  if or lt n 1 gt n 4069
+    ret 64
+  end
+  if or optIs 1 igOn optIs 1 igOff
+    ret igFlag part path 0 ulong n optIs 1 igOn true
+  end
+  ret igSet part path 0 ulong n optIs 1 igPause
+end
+
+fn igRoleOf name view uchar * chan view uchar 448 to ulong
+  me = new uchar 32 0
+  readKey chan 32 me
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  r = pmLoad name me m ix
+  if or lt r 0 ne ulong r leRead chan 128 8
+    ret 0
+  end
+  if same part m 14 32 me
+    ret 2
+  end
+  slot = pmFind m ix PM_MEM me
+  if eq slot 0
+    ret 0
+  end
+  ret leRead m add slot 32 8
+end
+
+note Load platform frameworks before advertising a ready worker. The first
+note real admission always obtains new data, including the local pause flag.
+fn igWarm to void
+  init = new ulong 4 0
+  ok = osSense init
+end
+
+fn igCheck name view uchar * seq ulong to ulong
+  start = nrNow
+  put igState 2 start
+  if igHeld name
+    ret 6
+  end
+  if and eq get igState 4 seq lt start get igState 3
+    ret 0
+  end
+  values = new ulong 4 0
+  if not igInputs name seq values
+    ret 7
+  end
+  role = get igState 0
+  if and eq role 2 eq igDefault values 1
+    if not igAllowed name
+      role = 1
+    end
+  end
+  r = igEvaluate values role ge get dispatchMode 0 2
+  if ne r 0
+    ret r
+  end
+  if gt sub nrNow start 45000000
+    ret 7
+  end
+  put igState 3 add start 12000000
+  put igState 4 seq
+  ret 0
+end
+
+note One encrypted pause, on the next unused sequence only. Neither the
+note underlying signal nor the state of the local machine crosses the wire.
+fn igYield chan view uchar 448 seq ulong why ulong to int
+  frame = new uchar 236 0
+  pad = new uchar 196 0
+  tinyReset
+  if ne ntSeal part chan NC_SERVER 44 seq 5 pad frame 236
+    ret 61
+  end
+  ok = ncSend chan frame
+  elapsed = sub nrNow get igState 2
+  nrLog igLog why
+  nrLog igHandoff sub seq 1
+  nrLog igDelay elapsed
+  ret 76
+end

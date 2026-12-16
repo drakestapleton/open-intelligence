@@ -14,9 +14,10 @@ case "${1:-native}" in
 esac
 case "${2:-open-intelligence}" in
   open-intelligence) name=open-intelligence; main=src/main.om ;;
+  guard-fixture) name=guard-fixture; main=src/main.om ;;
   acvp) name=acvp; main=tests/vectors/driver.om ;;
   socket_slot) name=socket_slot; main=tests/socket_slot.om ;;
-  crypto|firewall|manifest|invite|admission|tile|wire|shard|worker|stage|tiny_hashes|program|arm|ocl|datagram|tunnel|opaque|broker|zeroip|channel|capture) name=$2; main=tests/$name.om ;;
+  crypto|firewall|manifest|invite|admission|tile|wire|shard|worker|stage|tiny_hashes|program|arm|ocl|datagram|tunnel|opaque|broker|zeroip|ledger|guard|channel|capture) name=$2; main=tests/$name.om ;;
   *) exit 64 ;;
 esac
 case "$arch" in
@@ -46,7 +47,11 @@ case "$name" in
   crypto|firewall|manifest|invite|admission) ;;
   datagram|tunnel|opaque|broker) network=yes; units="$units src/net.units" ;;
   zeroip) network=yes; units="$units src/net.units src/zeroip.units" ;;
-  channel|capture|open-intelligence) network=yes; units="$units src/pipeline.units src/net.units src/zeroip.units src/channel.units" ;;
+  guard|guard-fixture|ledger|channel|capture|open-intelligence)
+    network=yes
+    units="$units src/pipeline.units src/net.units src/zeroip.units src/channel.units src/ledger.units"
+    if [ "$arch" = a64macos ]; then units="$units src/mac.units"
+    else units="$units src/guard.units"; fi ;;
   *) units="$units src/pipeline.units" ;;
 esac
 case "$driver/$name" in
@@ -69,6 +74,9 @@ case "$driver/$name" in
        set -- $(cat $units)
      fi ;;
 esac
+if [ "$name" = guard-fixture ]; then
+  set -- $(printf '%s\n' "$@" | sed 's@^src/host/guard_inputs.om$@tests/guard_inputs.om@')
+fi
 scripts/assemble.sh a64linux "$@" "$main" > "$stage/unit.om"
 timeout -k 10 60 omega-inspector scan "$stage/unit.om" --strict --json
 if [ "$name" = open-intelligence ]; then
@@ -114,6 +122,15 @@ if [ "$network" = yes ]; then
   timeout -k 10 45 "$stage/network" <"$stage/$name" >"$stage/relink" 2>"$stage/refusal" || rc=$?
   test "$rc" = 1 && test ! -s "$stage/relink" || exit 61
   rm "$stage/portable" "$stage/relink" "$stage/refusal" "$stage/network" "$stage/network.om" "$stage/network.scan.json"
+fi
+if [ "$arch" = a64macos ] && grep -q '^fn macBridge ' "$stage/unit.om"; then
+  scripts/compiler.sh framework "$stage"
+  mv "$stage/$name" "$stage/unbound"
+  timeout -k 10 45 "$stage/framework" <"$stage/unbound" >"$stage/$name"
+  rc=0
+  timeout -k 10 45 "$stage/framework" <"$stage/$name" >"$stage/relink" 2>"$stage/refusal" || rc=$?
+  test "$rc" = 1 && test ! -s "$stage/relink" || exit 61
+  rm "$stage/unbound" "$stage/relink" "$stage/refusal" "$stage/framework" "$stage/framework.om" "$stage/framework.scan.json"
 fi
 if [ "$driver" = opencl ]; then
   scripts/compiler.sh icd "$stage"

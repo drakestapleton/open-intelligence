@@ -1,0 +1,29 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text senHead "idle-ms battery gpu thermal warm-read-ns\n"
+text senSep " "
+fn main to int
+  values = new ulong 4 0
+  ok = osSense values
+  if ne argcnt 1
+    if eq maFind 0 senHead 0
+      ret 61
+    end
+    ret 0
+  end
+  say senHead
+  for j ulong 4
+    before = monons
+    current = osSense values
+    elapsed = sub monons before
+    for i ulong 4
+      printNum get values i
+      say senSep
+    end
+    printNum ulong elapsed
+    say lf
+    if or not ok not current
+      ret 69
+    end
+  end
+  ret 0
+end

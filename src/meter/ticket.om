@@ -1,0 +1,214 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note A debit needs a signature from the member whose unit will be spent.
+note The signed grant fixes the manifest, session, both possible workers,
+note model, token, position count and layer range. Each is consumed once.
+text ldTicketTag "Open Intelligence private stage debit 1"
+text ldGive "give"
+text ldSpend "spend"
+text ldTicketCmd "ticket"
+text ldOffer "offer"
+text ldBalance "credits"
+text ldAbort "cancel-job"
+text ldStart "starter"
+text ldTrial ".used"
+text ldRead "check-ledger"
+text ldEarned "credits="
+text ldProven " verified="
+text ldStrikes " bad="
+text ldAudit " audits="
+text ldBlocked " quarantined="
+text ldPaid " settled="
+text ldLive " pending="
+text ldLog "Independent full replay passed, all logits equal.\n"
+text ldWarn "Use a signed custom pool with Give-to-Get enabled. Public compute requires independent admission.\n"
+text ldHelp "  starter PROFILE TOKEN  (one local example)\n  offer PROFILE OWNER_KEY BIND_IP:PORT [OWNER_IP:PORT] [--simulate CHIP | --device CHIP PLATFORM INDEX]\n  give POOL KEY IP:PORT TOKEN [STANDBY_KEY IP:PORT] [--bind IP:PORT]\n  ticket PROFILE TOKEN KEY [STANDBY_KEY] > ticket\n  spend POOL KEY IP:PORT [STANDBY_KEY IP:PORT] [--bind IP:PORT] < ticket\n  credits POOL KEY | check-ledger POOL | cancel-job POOL\n"
+
+fn ldCommands to bool
+  if or optIs 1 ldStart optIs 1 ldOffer
+    ret true
+  end
+  if or optIs 1 ldGive optIs 1 ldSpend
+    ret true
+  end
+  if or optIs 1 ldTicketCmd optIs 1 ldRead
+    ret true
+  end
+  ret or optIs 1 ldBalance optIs 1 ldAbort
+end
+
+fn ldArgc to ulong
+  args = ulong argcnt
+  if and ge args 5 or optIs 1 ldSpend optIs 1 ldGive
+    if optIs sub args 2 nrBindCmd
+      if not netPeer netOption sub args 1
+        ret 0
+      end
+      ret sub args 2
+    end
+  end
+  ret args
+end
+
+fn ldTicketMake seed view uchar 32 digest view uchar 32 msg edit uchar 244 to int
+  tok = optNum 3 31
+  idx = ulong 4
+  backup = ulong 5
+  if optIs 1 ldGive
+    tok = optNum 5 31
+    idx = 3
+    backup = 6
+  end
+  if gt tok 31
+    ret 64
+  end
+  client = new uchar 32 0
+  ues_pubkey seed client
+  copyTo msg 0 digest
+  if not entropy part msg 32 16
+    ret 73
+  end
+  copyTo msg 48 client
+  key = new uchar 32 0
+  if not optKey idx key
+    ret 64
+  end
+  copyTo msg 80 key
+  if gt ldArgc backup
+    if not optKey backup key
+      ret 64
+    end
+    copyTo msg 112 key
+  end
+  if not tinyIdentity key
+    ret 61
+  end
+  copyTo msg 144 key
+  put msg 176 uchar tok
+  put msg 177 12
+  put msg 178 2
+  put msg 179 3
+  sig = new uchar 64 0
+  if not ntSign seed ldTicketTag part msg 0 180 sig
+    ret 61
+  end
+  copyTo msg 180 sig
+  ret 0
+end
+
+fn ldTicketValid msg view uchar 244 digest view uchar 32 m view uchar 65536 ix view ulong 8 to int
+  if not same digest part msg 0 32
+    ret 74
+  end
+  if not ntVerify part msg 48 32 ldTicketTag part msg 0 180 part msg 180 64
+    ret 61
+  end
+  key = new uchar 32 0
+  if not tinyIdentity key
+    ret 61
+  end
+  if or ge get msg 176 32 not same part msg 144 32 key
+    ret 61
+  end
+  if or ne get msg 177 12 or ne get msg 178 2 ne get msg 179 3
+    ret 61
+  end
+  readKey msg 48 key
+  if not pmActive m ix key
+    ret 65
+  end
+  if or same key part msg 80 32 same key part msg 112 32
+    ret 65
+  end
+  if same part msg 80 32 part msg 112 32
+    ret 65
+  end
+  for j ulong 2
+    readKey msg add 80 mul j 32 key
+    if and eq j 1 ldBlank key
+      break
+    end
+    if or same key ldRoot eq and ncMemberGrant m ix key NC_COMPUTE 0
+      ret 65
+    end
+  end
+  ret 0
+end
+
+fn ldIssue event edit uchar 296 msg view uchar 244 epoch ulong to int
+  second = ulong 5
+  if optIs 1 ldGive
+    second = 6
+  else
+    if same ldRoot part msg 48 32
+      ret 65
+    end
+  end
+  if not netPeer netOption 4
+    ret 64
+  end
+  key = new uchar 32 0
+  if not optKey 3 key
+    ret 64
+  end
+  if not same part msg 80 32 key
+    ret 65
+  end
+  have = gt ldArgc second
+  if eq have ldBlank part msg 112 32
+    ret 65
+  end
+  if have
+    if or not optKey second key not netPeer netOption add second 1
+      ret 64
+    end
+    if not same part msg 112 32 key
+      ret 65
+    end
+  end
+  copyTo event 40 part msg 0 32
+  leWrite event 72 8 epoch
+  copyTo event 80 part msg 32 112
+  hashBytes msg key
+  copyTo event 192 key
+  audit = uchar 0
+  for j ulong 2
+    if and eq j 1 not have
+      break
+    end
+    q = ldSelect ldAccount part event add 128 mul j 32 32 true
+    if lt q 0
+      ret 65
+    end
+    if eq q 1
+      audit = or audit shl uchar 1 j
+    end
+  end
+  put event 290 audit
+  put event 291 12
+  put event 292 1
+  ret 0
+end
+
+fn ldShow key view uchar 32 to int
+  i = ldAccount key false
+  say ldEarned
+  printNum get ldCounters i
+  say ldProven
+  printNum get ldCounters add i 1
+  say ldStrikes
+  printNum get ldCounters add i 2
+  say ldAudit
+  printNum get ldCounters add i 3
+  say ldBlocked
+  if ge get ldCounters add i 2 3
+    printNum 1
+  else
+    printNum 0
+  end
+  say ldPaid
+  printNum get ldState 5
+  say ldLive
+  printNum get ldState 3
+  say lf
+  ret 0
+end

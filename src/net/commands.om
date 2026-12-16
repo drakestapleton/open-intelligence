@@ -6,7 +6,8 @@ text nrProbeCmd "discover"
 text nrWireCmd "tunnel"
 text nrWanCmd "wan"
 text nrBindCmd "--bind"
-text nrHelp "  worker PROFILE CLIENT_KEY BIND_IP:PORT [CLIENT_IP:PORT | --via BROKER_KEY BROKER_IP:PORT]\n  discover PROFILE WORKER_KEY IP:PORT\n  auto PROFILE WORKER_KEY IP:PORT STEPS TOKEN [--bind IP:PORT]\n  mesh PROFILE WORKER_KEY IP:PORT STEPS TOKEN [STANDBY_KEY IP:PORT] [--bind IP:PORT]\n  tunnel PROFILE WORKER_KEY IP:PORT STEPS TOKEN [STANDBY_KEY IP:PORT] [--bind IP:PORT]\n  broker PROFILE CLIENT_KEY WORKER_KEY BIND_IP:PORT [--relay-only] [--capture]\n  wan PROFILE WORKER_KEY BROKER_IP:PORT STEPS TOKEN [STANDBY_KEY IP:PORT] --via BROKER_KEY BIND_IP:PORT\n"
+text nrBackend "peer execution mode="
+text nrHelp "  worker PROFILE CLIENT_KEY BIND_IP:PORT [CLIENT_IP:PORT | --via BROKER_KEY BROKER_IP:PORT] [--simulate CHIP | --device CHIP PLATFORM INDEX]\n  discover PROFILE WORKER_KEY IP:PORT\n  auto PROFILE WORKER_KEY IP:PORT STEPS TOKEN [--bind IP:PORT]\n  mesh PROFILE WORKER_KEY IP:PORT STEPS TOKEN [STANDBY_KEY IP:PORT] [--bind IP:PORT]\n  tunnel PROFILE WORKER_KEY IP:PORT STEPS TOKEN [STANDBY_KEY IP:PORT] [--bind IP:PORT]\n  broker PROFILE CLIENT_KEY WORKER_KEY BIND_IP:PORT [--relay-only] [--capture]\n  wan PROFILE WORKER_KEY BROKER_IP:PORT STEPS TOKEN [STANDBY_KEY IP:PORT] --via BROKER_KEY BIND_IP:PORT\n"
 fn nrCommands to bool
   if optIs 1 nrAutoCmd
     ret true
@@ -95,6 +96,7 @@ fn nrDial chan edit uchar 448 name view uchar * idx ulong sid view uchar 16 to i
   rc = ncOpen chan sid
   if eq rc 0
     nrLog nrMatched ulong get chan 244
+    nrLog nrBackend ulong get chan 247
   end
   ret rc
 end
@@ -164,18 +166,64 @@ fn nrClients name view uchar * to int
   ret rc
 end
 
+fn nrServerArgc to ulong
+  n = ulong argcnt
+  if ge n 7
+    if optIs sub n 2 cmdSim
+      ret sub n 2
+    end
+  end
+  if ge n 9
+    if optIs sub n 4 cmdDevice
+      ret sub n 4
+    end
+  end
+  ret n
+end
+
+fn nrProgram chan view uchar 448 name view uchar * to int
+  args = nrServerArgc
+  if eq args ulong argcnt
+    ret 0
+  end
+  if igHeld name
+    ret 76
+  end
+  id = tileTarget add args 1
+  if optIs args cmdSim
+    if not programSim id
+      ret 64
+    end
+    ret 0
+  end
+  note Require local sensor support before opening a device in an opt-in build.
+  v = new ulong 4 0
+  if not osSense v
+    ret 76
+  end
+  role = igRoleOf name chan
+  if and eq igDefault v 1 not igAllowed name
+    role = 1
+  end
+  if ne igEvaluate v role true 0
+    ret 76
+  end
+  ret programDevice id optNum add args 2 63 optNum add args 3 63
+end
+
 fn nrListen name view uchar * to int
   chan = new uchar 448 0
   peer = new uchar 32 0
   key = new uchar 32 0
-  if and ne argcnt 5 and ne argcnt 6 ne argcnt 8
+  args = nrServerArgc
+  if and ne args 5 and ne args 6 ne args 8
     ret 64
   end
   ep = netOption 4
   if or not netPeer ep not optKey 3 peer
     ret 64
   end
-  if eq argcnt 6
+  if eq args 6
     peerEp = netOption 5
     if not netPeer peerEp
       ret 64
@@ -186,7 +234,7 @@ fn nrListen name view uchar * to int
   if ne rc 0
     ret rc
   end
-  if eq argcnt 8
+  if eq args 8
     if or not optIs 5 obVia not optKey 6 key
       ncEnd chan
       ret 64
@@ -195,10 +243,13 @@ fn nrListen name view uchar * to int
     rc = obJoin chan key netOption 7 1
   end
   if eq rc 0
+    rc = nrProgram chan name
+  end
+  if eq rc 0
     rc = nrServe chan name
   end
   ncEnd chan
-  ret rc
+  ret programEnd rc
 end
 
 fn nrCli to int

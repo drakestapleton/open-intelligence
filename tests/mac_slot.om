@@ -1,0 +1,13 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text msOK "Unavailable framework slot refused\n"
+fn main to int
+  f = new uchar 4128 0
+  if ne macBridge 3 f 0
+    ret 61
+  end
+  if ne argcnt 1
+    ret 69
+  end
+  ok = write 1 msOK 0 len msOK
+  ret 0
+end

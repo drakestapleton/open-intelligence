@@ -1,0 +1,5 @@
+src/host/macos_slot.om
+src/host/framework_macos.om
+src/host/sense_macos.om
+src/host/guard_inputs.om
+src/meter/idle_guard.om

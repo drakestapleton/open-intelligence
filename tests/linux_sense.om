@@ -1,0 +1,25 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text lsTest "Linux aggregate channels and absent path PASS\n"
+text lsNone "/nonexistent/open-intelligence"
+fn main to int
+  b = new ulong 4 0
+  if ne argcnt 1
+    if gt lsRead lsNone 10 lsTemp 100 100
+      ret 61
+    end
+    ret 0
+  end
+  if ne lsRead lsNone 0 lsTemp 100 101
+    ret 61
+  end
+  ok = osSense b
+  for i ulong 4
+    printNum get b i
+    say lf
+  end
+  if not ok
+    ret 69
+  end
+  say lsTest
+  ret 0
+end

@@ -1,0 +1,160 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Offline OMHLV1 preflight from omega-halo/src/halo_ctl.om and
+note halo_policy_core.om. This checks evidence of admission only. Never
+note converts private credits into any public allowance or authorizes a job.
+text lhMagic "OMHLV1"
+text lhContext "OMHLV1-LEASE-V1"
+text lhInspect "verify-tier"
+text lhPaid "verify-earning"
+text lhPin "ledger-seal"
+text lhCompare "verify-ledger-seal"
+text lhDomain "Open Intelligence OMDN01 checkpoint v1"
+text lhCurrent "Journal matches the signed ledger checkpoint.\n"
+text lhHelp "  ledger-seal POOL > head | verify-ledger-seal POOL < head\n  verify-tier PROFILE TRUSTED_ISSUER_KEY < lease\n  verify-earning PROFILE < receipt\n"
+text lhSuccess "Tier 2 lease verified for this device. Public compute still requires current server admission and escrow.\n"
+text lhConfirmed "Signed contribution for this device, slot="
+text lhMode " execution="
+text lhTarget " tile="
+text lhProof " audited="
+
+fn lhCheck lease view uchar 192 issuer view uchar 32 member view uchar 32 now ulong to int
+  if not same part lease 0 6 lhMagic
+    ret 61
+  end
+  if or ne leRead lease 6 2 1 not same issuer part lease 40 32
+    ret 61
+  end
+  if or not same member part lease 8 32 not validKey issuer
+    ret 61
+  end
+  ctx = new uchar 16 0
+  copyTo ctx 0 lhContext
+  if not ntVerify issuer ctx part lease 0 128 part lease 128 64
+    ret 61
+  end
+  start = leRead lease 72 8
+  if or eq start 0 or lt now start ge now leRead lease 80 8
+    ret 62
+  end
+  if or ge leRead lease 112 8 3 ne leRead lease 120 8 0
+    ret 63
+  end
+  ub = leRead lease 88 8
+  if or lt ub 1000000 gt ub 1000000000000
+    ret 65
+  end
+  quota = add 5120 mul 256 div ub 1000000
+  if or ne leRead lease 96 8 quota ne leRead lease 104 8 2
+    ret 61
+  end
+  ret 0
+end
+
+fn lhInspectLocal me view uchar 32 to int
+  issuer = new uchar 32 0
+  if or ne argcnt 4 not optKey 3 issuer
+    ret 64
+  end
+  lease = new uchar 192 0
+  if ne readToEnd 0 lease 192
+    ret 61
+  end
+  t = realns
+  if le t 0
+    ret 62
+  end
+  v = lhCheck lease issuer me div ulong t 1000000000
+  if eq v 0
+    say lhSuccess
+  end
+  ret v
+end
+
+note Verify one owner-signed positive receipt against the current roster
+note and model profile. This offline observation cannot extend the journal.
+fn lhReceipt me view uchar 32 digest view uchar 32 epoch ulong to int
+  line = new uchar 1024 0
+  e = new uchar 296 0
+  n = readToEnd 0 line
+  if le n 0
+    ret 61
+  end
+  if ne ldParse part line 0 ulong n e 0
+    ret 61
+  end
+  if or ne get e 288 LD_PAY ne leRead e 72 8 epoch
+    ret 74
+  end
+  if or not same part e 40 32 digest ne get e 291 12
+    ret 74
+  end
+  side = get e 289
+  if and ne side 1 ne side 2
+    ret 61
+  end
+  if not same part e add 96 mul 32 ulong side 32 me
+    ret 65
+  end
+  if or ne get e 292 1 not tileInit ulong get e 293
+    ret 61
+  end
+  if or not same tileCertSha part e 224 32 ldBlank part e 256 32
+    ret 61
+  end
+  say lhConfirmed
+  printNum leRead e 0 8
+  say lhMode
+  printNum ulong get e 294
+  say lhTarget
+  printNum ulong get e 293
+  say lhProof
+  if eq and get e 290 side 0
+    printNum 0
+  else
+    printNum 1
+  end
+  say lf
+  ret 0
+end
+
+note Carry this small witness to a second location, for example a private
+note Bazinga store. Compare it when restoring a journal from backup.
+fn lhJournal name view uchar * seed view uchar 32 to int
+  w = new uchar 104 0
+  path = new uchar 4096 0
+  peek = new uchar 1 0
+  slot = get ldState 0
+  if ne argcnt 3
+    ret 64
+  end
+  sig = new uchar 64 0
+  verify = optIs 1 lhCompare
+  if verify
+    if ne readToEnd 0 w 104
+      ret 61
+    end
+    if not ntVerify ldRoot lhDomain part w 0 40 part w 40 64
+      ret 61
+    end
+    if or ne leRead w 0 8 sub slot 1 not same ldPrevious part w 8 32
+      ret 74
+    end
+  else
+    leWrite w 0 8 sub slot 1
+    copyTo w 8 ldPrevious
+    if not ntSign seed lhDomain part w 0 40 sig
+      ret 61
+    end
+    copyTo w 40 sig
+  end
+  n = ldPath name slot path
+  if ne oiReadFile part path 0 n peek -2
+    ret 74
+  end
+  if verify
+    say lhCurrent
+  else
+    say w
+  end
+  ret 0
+end

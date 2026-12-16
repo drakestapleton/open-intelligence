@@ -1,0 +1,147 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Read only aggregate time and power metrics. No event tap, input
+note history, screenshots, administrator rights, device or fan controls.
+text msIdle "CGEventSourceSecondsSinceLastEventType"
+text msBlob "IOPSCopyPowerSourcesInfo"
+text msList "IOPSCopyPowerSourcesList"
+text msDesc "IOPSGetPowerSourceDescription"
+text msMatch "IOServiceMatching"
+text msDevice "IOServiceGetMatchingService"
+text msProp "IORegistryEntryCreateCFProperty"
+text msGpu "IOAccelerator"
+text msStats "PerformanceStatistics"
+text msLoad "Device Utilization %"
+text msNow "Current Capacity"
+text msMax "Max Capacity"
+text msType "Type"
+text msInternal "InternalBattery"
+text msInfo "NSProcessInfo"
+text msProcess "processInfo"
+text msThermal "thermalState"
+
+fn msInit to bool
+  if ne get maLib 16 0
+    ret eq get maLib 16 1
+  end
+  put maLib 16 2
+  if not maBase
+    ret false
+  end
+  kit = maLoad maKit
+  screen = maLoad maQuartz
+  put maLib 17 maFind screen msIdle
+  put maLib 18 maFind kit msBlob
+  put maLib 19 maFind kit msList
+  put maLib 20 maFind kit msDesc
+  put maLib 21 maFind kit msProp
+  put maLib 22 maCFString msStats
+  put maLib 23 maCFString msLoad
+  put maLib 24 maCFString msNow
+  put maLib 25 maCFString msMax
+  put maLib 26 maCFString msType
+  put maLib 27 maCFString msInternal
+  pool = maCall get maLib 4 0 0 0 0
+  put maLib 28 maSend maClass msInfo maSel msProcess 0 0
+  put maLib 29 maSel msThermal
+  pop = maCall get maLib 5 pool 0 0 0
+  for i ulong 13
+    if eq get maLib add 17 i 0
+      ret false
+    end
+  end
+  match = maCString maFind kit msMatch msGpu
+  if ne match 0
+    put maLib 30 and maCall maFind kit msDevice 0 match 0 0 4294967295
+  end
+  put maLib 16 1
+  ret true
+end
+
+fn msHidTime to ulong
+  f = new uchar 4128 0
+  leWrite f 0 8 1
+  leWrite f 8 8 4294967295
+  leWrite f 96 8 get maLib 17
+  ignored = macBridge 2 f
+  raw = leRead f 112 8
+  if ge raw 0x7ff0000000000000
+    ret 0
+  end
+  seconds = bitcast f64 raw
+  if gt seconds 86400.0
+    ret 86400000
+  end
+  ret ulong mul seconds 1000.0
+end
+
+fn msBattery blob ulong list ulong to ulong
+  count = maCall get maLib 10 list 0 0 0
+  if gt count 24
+    ret 102
+  end
+  for i ulong count bound 24
+    src = maCall get maLib 11 list i 0 0
+    if eq src 0
+      ret 102
+    end
+    info = maCall get maLib 20 blob src 0 0
+    kind = maGet info get maLib 26
+    if eq kind 0
+      ret 102
+    end
+    if eq and maCall get maLib 12 kind get maLib 27 0 0 255 0
+      continue
+    end
+    current = maInt info get maLib 24
+    maximum = maInt info get maLib 25
+    if or lt current 0 or le maximum 0 or gt maximum 1000000000 gt current maximum
+      ret 102
+    end
+    ret div mul ulong current 100 ulong maximum
+  end
+  ret 101
+end
+
+fn msPower to ulong
+  blob = maCall get maLib 18 0 0 0 0
+  if eq blob 0
+    ret 102
+  end
+  list = maCall get maLib 19 blob 0 0 0
+  value = ulong 102
+  if ne list 0
+    value = msBattery blob list
+    maRelease list
+  end
+  maRelease blob
+  ret value
+end
+
+fn msBusy to ulong
+  if eq get maLib 30 0
+    ret 101
+  end
+  stats = maCall get maLib 21 get maLib 30 get maLib 22 0 0
+  if eq stats 0
+    ret 101
+  end
+  busy = maInt stats get maLib 23
+  maRelease stats
+  if or lt busy 0 gt busy 100
+    ret 101
+  end
+  ret ulong busy
+end
+
+fn osSense values edit ulong 4 to bool
+  if not msInit
+    ret false
+  end
+  pool = maCall get maLib 4 0 0 0 0
+  put values 0 msHidTime
+  put values 1 msPower
+  put values 2 msBusy
+  put values 3 maSend get maLib 28 get maLib 29 0 0
+  pop = maCall get maLib 5 pool 0 0 0
+  ret and le get values 1 101 and le get values 2 100 le get values 3 3
+end

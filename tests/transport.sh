@@ -43,6 +43,7 @@ run enroll owner "$node" 2 "$spare" 2 "$reader" 0 >roster
 for p in node spare reader; do
   run invite owner "$(run key "$p")" >invite
   run join "$p" <invite >joined
+  run always-ready "$p"
 done
 refuse 65 worker reader "$owner" "$worker"
 refuse 65 tunnel owner "$reader" "$worker" 1 3

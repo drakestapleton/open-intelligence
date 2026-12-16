@@ -1,0 +1,32 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text dbPass "local desktop bus Hello and GetId PASS, absent idle monitor refused\n"
+fn main to int
+  p = new uchar 108 0
+  buf = new uchar 1024 0
+  if ne argcnt 2
+    ret 64
+  end
+  n = argread 1 p 0 108
+  if or le n 0 ge n 108
+    ret 61
+  end
+  t = add monons 1000000000
+  fd = dbStartAt part p 0 ulong n t
+  if lt fd 0
+    ret 61
+  end
+  k = dbHeader buf dbDaemon dbPath dbBusID
+  if not dbSend fd buf k 0
+    ret 63
+  end
+  body = dbReply fd buf t
+  if or eq body 0 ne leRead buf 4 4 37
+    ret 65
+  end
+  if ne dbIdleMs fd t 18446744073709551615
+    ret 66
+  end
+  rc = fclose fd
+  say dbPass
+  ret 0
+end

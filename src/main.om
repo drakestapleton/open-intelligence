@@ -7,6 +7,9 @@ fn main to int
     say nrHelp
     say nzHelp
     say sealHelp
+    say ldHelp
+    say lhHelp
+    say igHelp
     ret 0
   end
   if optIs 1 cmdHelp
@@ -15,10 +18,29 @@ fn main to int
     say nrHelp
     say nzHelp
     say sealHelp
+    say ldHelp
+    say lhHelp
+    say igHelp
     ret 0
   end
   if or optIs 1 sealName optIs 1 sealVerify
     ret report sealCli
+  end
+  if or optIs 1 igOn optIs 1 igOff
+    ret report igCli
+  end
+  if or optIs 1 igStatus or optIs 1 igPause optIs 1 igResume
+    ret report igCli
+  end
+  if or or ldCommands optIs 1 lhInspect or optIs 1 lhPaid or optIs 1 lhPin optIs 1 lhCompare
+    metered = ldCli
+    if eq metered 75
+      ok = sendAllBytes 2 nrTimeout
+    end
+    if eq metered 64
+      ok = sendAllBytes 2 ldHelp
+    end
+    ret report metered
   end
   if nzCommands
     ret report nzCli

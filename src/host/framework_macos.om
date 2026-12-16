@@ -1,0 +1,148 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Only fixed platform framework paths and names from this unit and the
+note menu-bar adapter reach the loader. No user or network entry points.
+text maQuartz "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"
+text maKit "/System/Library/Frameworks/IOKit.framework/IOKit"
+text maCF "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
+text maFoundation "/System/Library/Frameworks/Foundation.framework/Foundation"
+text maObjc "/usr/lib/libobjc.A.dylib"
+text maFindClass "objc_getClass"
+text maRegister "sel_registerName"
+text maMsg "objc_msgSend"
+text maPush "objc_autoreleasePoolPush"
+text maPop "objc_autoreleasePoolPop"
+text maCFCreate "CFStringCreateWithCString"
+text maCFRelease "CFRelease"
+text maDict "CFDictionaryGetValue"
+text maNumber "CFNumberGetValue"
+text maCount "CFArrayGetCount"
+text maItem "CFArrayGetValueAtIndex"
+text maEqual "CFEqual"
+text maType "CFGetTypeID"
+text maNumberType "CFNumberGetTypeID"
+text maDictType "CFDictionaryGetTypeID"
+global maLib ulong 64
+
+fn maLoad path view uchar * to ulong
+  f = new uchar 4128 0
+  if or eq len path 0 gt len path 256
+    ret 0
+  end
+  copyTo f 128 path
+  ret macBridge 0 f
+end
+
+fn maFind lib ulong name view uchar * to ulong
+  if or eq lib 0 or eq len name 0 gt len name 192
+    ret 0
+  end
+  f = new uchar 4128 0
+  copyTo f 128 name
+  leWrite f 0 8 lib
+  ret macBridge 1 f
+end
+
+fn maCall fun ulong a ulong b ulong c ulong d ulong to ulong
+  if eq fun 0
+    ret 0
+  end
+  f = new uchar 4128 0
+  leWrite f 0 8 a
+  leWrite f 8 8 b
+  leWrite f 16 8 c
+  leWrite f 24 8 d
+  leWrite f 96 8 fun
+  ret macBridge 2 f
+end
+
+fn maCString fun ulong word view uchar * to ulong
+  if or eq fun 0 gt len word 3999
+    ret 0
+  end
+  data = new uchar 4128 0
+  copyTo data 128 word
+  ret maCall fun macBridge 3 data 0 0 0
+end
+
+fn maClass name view uchar * to ulong
+  ret maCString get maLib 1 name
+end
+fn maSel name view uchar * to ulong
+  ret maCString get maLib 2 name
+end
+fn maSend obj ulong sel ulong a ulong b ulong to ulong
+  if or eq obj 0 eq sel 0
+    ret 0
+  end
+  ret maCall get maLib 3 obj sel a b
+end
+fn maCFString word view uchar * to ulong
+  if gt len word 3999
+    ret 0
+  end
+  data = new uchar 4128 0
+  copyTo data 128 word
+  ret maCall get maLib 6 0 macBridge 3 data 0x08000100 0
+end
+fn maRelease obj ulong to void
+  if ne obj 0
+    r = maCall get maLib 7 obj 0 0 0
+  end
+end
+fn maGet dict ulong key ulong to ulong
+  if or eq dict 0 eq key 0
+    ret 0
+  end
+  if ne maCall get maLib 13 dict 0 0 0 get maLib 15
+    ret 0
+  end
+  ret maCall get maLib 8 dict key 0 0
+end
+fn maInt dict ulong key ulong to long
+  value = maGet dict key
+  if eq value 0
+    ret -1
+  end
+  if ne maCall get maLib 13 value 0 0 0 get maLib 14
+    ret -1
+  end
+  f = new uchar 4128 0
+  ok = maCall get maLib 9 value 4 macBridge 3 f 0
+  if eq and ok 255 0
+    ret -1
+  end
+  ret long leRead f 128 8
+end
+fn maBase to bool
+  if ne get maLib 0 0
+    ret true
+  end
+  objc = maLoad maObjc
+  fd = maLoad maFoundation
+  cf = maLoad maCF
+  if or eq objc 0 or eq fd 0 eq cf 0
+    ret false
+  end
+  put maLib 1 maFind objc maFindClass
+  put maLib 2 maFind objc maRegister
+  put maLib 3 maFind objc maMsg
+  put maLib 4 maFind objc maPush
+  put maLib 5 maFind objc maPop
+  put maLib 6 maFind cf maCFCreate
+  put maLib 7 maFind cf maCFRelease
+  put maLib 8 maFind cf maDict
+  put maLib 9 maFind cf maNumber
+  put maLib 10 maFind cf maCount
+  put maLib 11 maFind cf maItem
+  put maLib 12 maFind cf maEqual
+  put maLib 13 maFind cf maType
+  put maLib 14 maCall maFind cf maNumberType 0 0 0 0
+  put maLib 15 maCall maFind cf maDictType 0 0 0 0
+  for i ulong 15
+    if eq get maLib add 1 i 0
+      ret false
+    end
+  end
+  put maLib 0 fd
+  ret true
+end

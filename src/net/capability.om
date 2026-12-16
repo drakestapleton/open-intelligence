@@ -10,6 +10,8 @@ const NC_HOP ulong 4
 const NC_STANDARD_PATH ulong 8
 const NC_ONION_PATH ulong 16
 const NC_ALLOWED ulong 31
+note Billing is a local command state, never negotiated over the wire.
+global ncBilling ulong 1
 
 fn ncSubset offered ulong chosen ulong required ulong to bool
   if or eq required 0 gt or offered or chosen required NC_ALLOWED
@@ -42,9 +44,20 @@ fn ncMemberGrant m view uchar 65536 ix view ulong 8 pk view uchar 32 to ulong
 end
 
 fn ncEdge m view uchar 65536 ix view ulong 8 me view uchar 32 remote view uchar 32 server bool onion bool to bool
-  note Unmetered test connections cannot discharge a metering requirement.
   if ne and get ix 1 OI_METER 0
-    ret false
+    if server
+      if or ne get ncBilling 0 2 not same remote part m 14 32
+        ret false
+      end
+    else
+      if or ne get ncBilling 0 1 not same me part m 14 32
+        ret false
+      end
+    end
+  else
+    if ne get ncBilling 0 0
+      ret false
+    end
   end
   if same me remote
     ret false

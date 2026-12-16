@@ -112,7 +112,14 @@ fn storeNew profile view uchar * slot ulong bytes view uchar * to int
   if eq n 0
     ret 64
   end
-  fd = fopen path 0 n 193 384
+  ret oiCreateFile part path 0 n bytes
+end
+
+fn oiCreateFile path view uchar * bytes view uchar * to int
+  if eq len path 0
+    ret 64
+  end
+  fd = fopen path 0 len path 193 384
   if lt fd 0
     if eq fd -17
       ret 74
@@ -120,8 +127,9 @@ fn storeNew profile view uchar * slot ulong bytes view uchar * to int
     ret 73
   end
   ok = sendAllBytes int fd bytes
+  flushed = fsync int fd
   rc = fclose int fd
-  if not and ok eq rc 0
+  if not and ok and eq flushed 0 eq rc 0
     ret 73
   end
   ret 0
@@ -133,7 +141,14 @@ fn loadSlot profile view uchar * slot ulong buf edit uchar * to long
   if eq n 0
     ret -1
   end
-  fd = fopen path 0 n 0 0
+  ret oiReadFile part path 0 n buf
+end
+
+fn oiReadFile path view uchar * buf edit uchar * to long
+  if eq len path 0
+    ret -1
+  end
+  fd = fopen path 0 len path 0 0
   if lt fd 0
     if eq fd -2
       ret -2

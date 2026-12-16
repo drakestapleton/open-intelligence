@@ -17,7 +17,7 @@ if [ "$arch" = x86linux ]; then
   export OI_EMULATOR
 fi
 stage=${2:-all}
-case "$stage" in all|1|2|3|3-units|3-transport|3-private|3-stock) ;; *) exit 64 ;; esac
+case "$stage" in all|1|2|3|3-units|3-transport|3-private|3-stock|4|4-host|4-units|4-earn|4-fraud|4-yield|4-race|4-chips) ;; *) exit 64 ;; esac
 if [ "$stage" = all ] || [ "$stage" = 1 ]; then
 for unit in crypto firewall manifest invite admission open-intelligence; do
   scripts/build.sh "$arch" "$unit"
@@ -61,4 +61,25 @@ fi
 case "$stage" in
   all|3) scripts/routes.sh "$arch" ;;
   3-*) scripts/routes.sh "$arch" "${stage#3-}" ;;
+esac
+case "$stage" in
+  all|4|4-host) timeout -k 5 72 tests/host.sh "$arch" ;;
+esac
+case "$stage" in
+  all|4|4-units)
+    for n in ledger guard guard-fixture; do
+      scripts/build.sh "$arch" "$n"
+      if [ "$n" != guard-fixture ]; then
+        timeout -k 5 33 ${OI_EMULATOR:+"$OI_EMULATOR"} "$d/$n"
+        rc=0; timeout -k 5 33 ${OI_EMULATOR:+"$OI_EMULATOR"} "$d/$n" negative || rc=$?
+        test "$rc" = 61
+      fi
+    done
+    if [ -n "${EV:-}" ]; then scripts/replay.sh ledger; else echo 'NOT_RUN ledger proof replay requires EV'; fi
+    echo "PASS $arch contribution controls" ;;
+esac
+case "$stage" in
+  all|4) for group in earn fraud yield race chips; do timeout -k 4 89 tests/meter.sh "$d/open-intelligence" "$group"; done ;;
+  4-host|4-units) ;;
+  4-*) timeout -k 4 89 tests/meter.sh "$d/open-intelligence" "${stage#4-}" ;;
 esac

@@ -1,0 +1,49 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Linked only in the separate local test executable. All aliases are
+note private synthetic profile names. The release has no injectable path.
+text testMouse "mouse"
+text testBattery "battery"
+text testHeavy "heavy"
+text testHeat "thermal"
+text testWrong "wrong"
+text testStart "injected at ns="
+fn igInputs name view uchar * seq ulong values edit ulong 4 to bool
+  put values 0 120000
+  put values 1 100
+  put values 2 7
+  put values 3 0
+  if lt seq 5
+    ret true
+  end
+  if same name testMouse
+    put values 0 0
+  else
+    if same name testBattery
+      put values 1 79
+    else
+      if same name testHeavy
+        put values 2 80
+      else
+        if not same name testHeat
+          ret true
+        end
+        put values 3 2
+      end
+    end
+  end
+  nrLog testStart nrNow
+  ret true
+end
+
+fn igOutput name view uchar * rep edit uchar 196 to void
+  if not same name testWrong
+    ret
+  end
+  if ne leRead rep 22 4 2
+    ret
+  end
+  digest = new uchar 32 0
+  put rep 100 xor get rep 100 1
+  ppDigest part rep 0 164 digest
+  copyTo rep 164 digest
+end

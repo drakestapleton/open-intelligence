@@ -236,6 +236,7 @@ fn nzWork chan edit uchar 448 name view uchar * to int
   if ne r 0
     ret r
   end
+  igWarm
   nrLog nrReady get tileInfo 0
   r = nzServeHello chan name pair
   if ne r 0

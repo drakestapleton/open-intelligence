@@ -13,3 +13,5 @@ OpenAI Codex integrated the compiler, specialized its Arm entry point, implement
 OpenAI Codex implemented and tested the network path, compact x86 emitter, privacy adapter, checkpoint exchange, cost screen, fault controls and native transport proofs under Drake's direction. The [transport guide](docs/TRANSPORT.md) describes adaptations of Omega, Telepathy, Droid Net, ResIR, Zero-IP, SI-2 and Bazinga. The original authors retain credit for those projects and the upstream validation corpus.
 
 OpenAI Codex recorded the M3 clean builds, route timings, interrupted worker run and device limits.
+
+OpenAI Codex implemented the signed contribution journal, probation and sampling, authenticated yield, aggregate sensors, native Mac framework binding, desktop bus adapter and associated tests and proof graph. The work draws on Omega Halo, Omega Droid Net, Omega Mesh, Omega Watt, Omega Exit and the seeded NG AArch64 compiler. Drake Stapleton defined the product and the contributor protections.
