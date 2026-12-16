@@ -15,3 +15,5 @@ OpenAI Codex implemented and tested the network path, compact x86 emitter, priva
 OpenAI Codex recorded the M3 clean builds, route timings, interrupted worker run and device limits.
 
 OpenAI Codex implemented the signed contribution journal, probation and sampling, authenticated yield, aggregate sensors, native Mac framework binding, desktop bus adapter and associated tests and proof graph. The work draws on Omega Halo, Omega Droid Net, Omega Mesh, Omega Watt, Omega Exit and the seeded NG AArch64 compiler. Drake Stapleton defined the product and the contributor protections.
+
+OpenAI Codex recorded the M4 clean builds, live contribution and pause, independent verification, replica test and device limitations.
