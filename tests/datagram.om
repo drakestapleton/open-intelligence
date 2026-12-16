@@ -1,0 +1,87 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text dgSample "127.0.0.1:8850"
+text dgBad "127.0.01.1:8850"
+text dgText "OMEGA-PROBE"
+text dgPass "UDP round trip, source, refusal, timeout and oversize checks passed\n"
+fn main to int
+  if ne netAddr dgSample add loopIP lanPort
+    ret 1
+  end
+  if ne netAddr dgBad noAddr
+    ret 2
+  end
+  b = new uchar 4128 0
+  leWrite b 4 4 4097
+  if ne nsPrimitive 2 b -22
+    ret 3
+  end
+  if ne nsPrimitive 1 b -22
+    ret 4
+  end
+  leWrite b 4 4 32
+  if ne nsPrimitive 99 b -69
+    ret 5
+  end
+  if gt argcnt 1
+    if eq netOption 1 noAddr
+      ret 61
+    end
+    ret 6
+  end
+  fd = udpBind loopIP
+  if lt fd 0
+    ret 7
+  end
+  rx = udpBind loopIP
+  if lt rx 0
+    ret 8
+  end
+  here = netLocal fd
+  toPeer = netLocal rx
+  if or eq here toPeer not netPeer here
+    ret 9
+  end
+  if ge udpBind toPeer 0
+    ret 10
+  end
+  from = new ulong 1 0
+  data = new uchar 64 0
+  t = netNow
+  if ne udpRead fd from data 6 0
+    ret 11
+  end
+  if lt netNow add t 4
+    ret 12
+  end
+  if not udpSend fd toPeer dgText
+    ret 13
+  end
+  if ne udpRead rx from data 200 long len dgText
+    ret 14
+  end
+  if or ne here get from 0 not same part data 0 len dgText dgText
+    ret 15
+  end
+  if not udpSend rx get from 0 part b 0 65
+    ret 16
+  end
+  if ne udpRead fd from data 200 -2
+    ret 17
+  end
+  if ne get from 0 noAddr
+    ret 18
+  end
+  if not udpSend rx here data
+    ret 19
+  end
+  if ne udpRead fd from data 200 64
+    ret 20
+  end
+  if ne get from 0 toPeer
+    ret 21
+  end
+  a = fclose fd
+  c = fclose rx
+  say dgPass
+  ret 0
+end

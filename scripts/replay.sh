@@ -8,6 +8,7 @@ name=${1:-stage}
 case "$name" in
   pool) root=37dc3e2be7ef5944c37d373be779ff167a202066326388f5babd518863eed668 ;;
   stage) root=affe3bdf79ef5529fccde99820e62bde658c82c111fe141d0083b55f0c02e038 ;;
+  transport) root=39bc1ba7a78cf24a3a2e5ea64ae1931c58c728e0087b0671a373f6ae14d47a64 ;;
   *) exit 64 ;;
 esac
 mkdir -p build

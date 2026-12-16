@@ -33,15 +33,38 @@ laptop=$(./open-intelligence identity laptop)
 ./open-intelligence enroll family "$laptop" 1
 ./open-intelligence invite family "$laptop" | ./open-intelligence join laptop
 ./open-intelligence show laptop
-./open-intelligence revoke family "$laptop"
-./open-intelligence export family | ./open-intelligence apply laptop
 ```
 
 On two computers, create the laptop identity on the laptop. Send the public key to the owner and return the invite over a trusted private channel. Compare the printed pool key with the owner's. Never send a `.seed` file. An invite contains the membership list. A change takes effect on another device when that device verifies the signed update. Keep every update in order.
 
+## Connect two computers
+
+Start a worker on the contributor. Set `ENDPOINT` to its reachable IPv4 address and UDP port. Set `OWNER` and `WORKER` to the public keys from the invitation step.
+
+```sh
+./open-intelligence worker laptop "$OWNER" "$ENDPOINT"
+```
+
+On the owner, run the split and compare the logits to the reference.
+
+```sh
+./open-intelligence mesh family "$WORKER" "$ENDPOINT" 12 3 >split
+./open-intelligence logits builtin 12 3 --reference >reference
+cmp split reference
+```
+
+When the test is over, remove the laptop. In the single-machine example, run the two commands below. For separate machines transfer the exported file to the laptop and give it to `apply` on standard input.
+
+```sh
+./open-intelligence revoke family "$laptop"
+./open-intelligence export family | ./open-intelligence apply laptop
+```
+
+[The transport guide](docs/TRANSPORT.md) covers automatic placement, warm standby, direct connections, the broker, optional private circuits and Bazinga checkpoints.
+
 ## How the pieces fit
 
-Signed membership, device invitations, co-administration, revocation, prompt screening and the split pipeline work locally. Transport, contribution accounting, the local dashboard and open-weight releases follow in that order. Use a private directory for local worker pipes. A certificate describes a program. It cannot identify who ran it or which physical device they used.
+Signed membership, invitations, co-administration, revocation, prompt screening and the built-in model work across enrolled machines. Contribution accounting, the local dashboard and open-weight releases follow in that order. Use a private directory for local worker pipes. A certificate describes a program. It cannot identify who ran it or which physical device they used.
 
 Private pools start with public overflow disabled. The `public-check` command only previews what the local filter would release. A positive result requires pool policy, a local opt-in, per-request consent, and a clean prompt. Treat prompts and intermediate activations as sensitive on any participating device.
 

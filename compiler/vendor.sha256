@@ -21,3 +21,4 @@ ec44490a17c0a2519d2f65f010a39d7a8b58715ab53ea581b2314d3f415882a7  compiler/vendo
 f90fae2b189ac51fd47c90151a0c1b0b7d4c08dbb420272ae05611cc98cf0ac2  compiler/vendor/seed/ng/target/regalloc.om
 feecd81b6c395958d8e0f4261e90c1cd28d3e1c2b906e8ad05d0f1256753217f  compiler/vendor/seed/ng/target/target_desc.om
 6ab051ce0f85979699bcb4a531098aae9a9b4abba87080df74765f34abd506af  compiler/vendor/seed/ng/verify/egp3_checker.om
+00dfd741630151f50cec7f7d609991fd325862eb1d82d11a8ef7711f7c7e9cb6  compiler/vendor/seed/omc/omc.om

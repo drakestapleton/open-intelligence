@@ -1,0 +1,66 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Apply the intersection and required-bit checks of omega-resir's
+note resir_capgraph.om to the rights on one OMPL01 inference edge.
+note A member can request. A contributor can run or relay. The signed
+note route grant and the local choice must agree. Administrative power
+note and permission to disclose data are never inferred from a route.
+const NC_ASK ulong 1
+const NC_COMPUTE ulong 2
+const NC_HOP ulong 4
+const NC_STANDARD_PATH ulong 8
+const NC_ONION_PATH ulong 16
+const NC_ALLOWED ulong 31
+
+fn ncSubset offered ulong chosen ulong required ulong to bool
+  if or eq required 0 gt or offered or chosen required NC_ALLOWED
+    ret false
+  end
+  available = and offered chosen
+  ret eq and available required required
+end
+
+fn ncMemberGrant m view uchar 65536 ix view ulong 8 pk view uchar 32 to ulong
+  if not pmActive m ix pk
+    ret 0
+  end
+  mask = NC_ASK
+  role = ulong 2
+  p = pmFind m ix PM_MEM pk
+  if ne p 0
+    role = leRead m add p 32 8
+  end
+  if and ge role 1 le role 2
+    mask = or mask NC_COMPUTE
+    if ne and get ix 1 OI_ONION 0
+      mask = or mask NC_HOP
+    end
+  end
+  if ne and get ix 1 OI_ONION 0
+    ret or mask NC_ONION_PATH
+  end
+  ret or mask NC_STANDARD_PATH
+end
+
+fn ncEdge m view uchar 65536 ix view ulong 8 me view uchar 32 remote view uchar 32 server bool onion bool to bool
+  note Unmetered test connections cannot discharge a metering requirement.
+  if ne and get ix 1 OI_METER 0
+    ret false
+  end
+  if same me remote
+    ret false
+  end
+  route = NC_STANDARD_PATH
+  if onion
+    route = NC_ONION_PATH
+  end
+  left = or route NC_ASK
+  right = or route NC_COMPUTE
+  if server
+    left = or route NC_COMPUTE
+    right = or route NC_ASK
+  end
+  if not ncSubset ncMemberGrant m ix me left left
+    ret false
+  end
+  ret ncSubset ncMemberGrant m ix remote right right
+end

@@ -1,0 +1,62 @@
+note SPDX-License-Identifier: Apache-2.0
+note Adapted for the in-process Open Intelligence static build. See omc.lock.
+const ZW_CELL_SZ ulong 1400
+const ZW_HDR_SZ ulong 72
+const ZW_BODY_SZ ulong 1328
+const ZW_TYPE_HS_CH ulong 2
+const ZW_TYPE_HS_SH ulong 3
+const ZW_TYPE_DATA ulong 4
+const ZW_TYPE_ONION ulong 5
+fn zw_eq32 a view uchar * ao ulong b view uchar * bo ulong to ulong
+d = uchar 0
+for i ulong 32
+d = or d xor get a add ao i get b add bo i
+end
+if eq d 0
+ret 1
+end
+ret 0
+end
+
+fn zw_put_u16be b edit uchar * o ulong v ulong to void
+put b o uchar and shr v 8 255
+put b add o 1 uchar and v 255
+end
+
+fn zw_get_u16be b view uchar * o ulong to ulong
+ret or shl ulong get b o 8 ulong get b add o 1
+end
+
+fn zw_cell_init cell edit uchar * ctype ulong dst_id view uchar * src_id view uchar * to void
+put cell 0 79
+put cell 1 77
+put cell 2 90
+put cell 3 49
+put cell 4 1
+put cell 5 uchar and ctype 255
+put cell 6 0
+put cell 7 0
+for i ulong 32
+put cell add 8 i get dst_id i
+put cell add 40 i get src_id i
+end
+end
+
+fn zw_cell_valid cell view uchar * to ulong
+if ne len cell ZW_CELL_SZ
+ret 0
+end
+if or ne get cell 0 79 ne get cell 1 77
+ret 0
+end
+if or ne get cell 2 90 ne get cell 3 49
+ret 0
+end
+if or ne get cell 6 0 ne get cell 7 0
+ret 0
+end
+if ne get cell 4 1
+ret 0
+end
+ret 1
+end

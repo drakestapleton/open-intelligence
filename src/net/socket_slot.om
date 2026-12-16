@@ -1,0 +1,15 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Private build-time ABI for missing datagram and Darwin socket operations.
+note No raw pointers or system call numbers cross this boundary. The portable
+note object fails closed. See compiler/network.om for the exact attached body.
+fn nsPrimitive operation ulong frame edit uchar 4128 to long
+  if eq operation 0x4f494e4554303031
+    for i ulong 24 unroll
+      put frame i get frame add i 32
+      put frame add i 32 get frame add i 64
+      put frame add i 64 get frame add i 96
+      put frame add i 96 get frame add i 128
+    end
+  end
+  ret -69
+end

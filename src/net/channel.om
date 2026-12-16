@@ -1,0 +1,409 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note One channel per participant. A channel is local state, never a wire image.
+note 0..135 profile, 136..223 C2S and S2C traffic keys, 224..239 request ID,
+note 240..243 fd, 244 tile, 245 route, 248..255 observed peer, 256..287
+note verified tile digest, 288..295 next sequence. Tail reserved for relay state.
+const NC_BYTES ulong 448
+const NC_CLIENT ulong 136
+const NC_SERVER ulong 180
+const NC_ID ulong 224
+const NC_DEST ulong 248
+const NC_CERT ulong 256
+const NC_SEQ ulong 288
+text ncProbe "OI-TELEPATHY-PROBE-1"
+text ncReturn "OI-TELEPATHY-ACK-1"
+text ncDomain "OI-TELEPATHY-POOL-1"
+text ncAvailable "listening "
+text ncRemote " peer="
+text ncSent "ready\n"
+
+fn ncFd chan view uchar 448 to int
+  ret int leRead chan 240 4
+end
+
+fn ncInit chan edit uchar 448 name view uchar * peer view uchar 32 server bool local ulong to int
+  p = new uchar 136 0
+  r = ntProfile name peer p server eq get chan NC_ROUTE NZ_ROUTE
+  if ne r 0
+    ret r
+  end
+  fd = udpBind local
+  if lt fd 0
+    ret 69
+  end
+  copyTo chan 0 p
+  leWrite chan 240 4 ulong fd
+  ntWipe p
+  ret 0
+end
+
+fn ncEnd chan edit uchar 448 to void
+  r = fclose ncFd chan
+  ntWipe chan
+end
+
+fn ncCurrent chan view uchar 448 name view uchar * to bool
+  b = new uchar 1 0
+  ret eq loadSlot name leRead chan 128 8 b -2
+end
+
+note Discovery is a directed probe to an invited participant. No subnet
+note scan, host inventory or public beacon. Its reply also occupies 96 bytes.
+fn ncTag chan view uchar 448 rnd view uchar * tag edit uchar 32 to void
+  shs_init
+  shs_update ncDomain 0 len ncDomain
+  shs_update chan 96 32
+  shs_update rnd 0 len rnd
+  shs_final tag
+end
+fn ncDiscovery chan view uchar 448 answer bool msg edit uchar 96 to bool
+  tag = new uchar 32 0
+  sig = new uchar 64 0
+  if not answer
+    if not entropy part msg 0 16
+      ret false
+    end
+  end
+  ncTag chan part msg 0 16 tag
+  copyTo msg 16 part tag 0 16
+  if answer
+    if not ntSign part chan 0 32 ncReturn part msg 0 32 sig
+      ret false
+    end
+  else
+    if not ntSign part chan 0 32 ncProbe part msg 0 32 sig
+      ret false
+    end
+  end
+  copyTo msg 32 sig
+  ret true
+end
+fn ncDiscovered chan view uchar 448 answer bool msg view uchar 96 to bool
+  tag = new uchar 32 0
+  ncTag chan part msg 0 16 tag
+  if not same part msg 16 16 part tag 0 16
+    ret false
+  end
+  if answer
+    ret ntVerify part chan 64 32 ncReturn part msg 0 32 part msg 32 64
+  end
+  ret ntVerify part chan 64 32 ncProbe part msg 0 32 part msg 32 64
+end
+
+fn ncSend chan view uchar 448 body view uchar * to bool
+  if eq get chan NC_ROUTE NZ_ROUTE
+    ret nzSend chan body
+  end
+  if eq get chan NC_ROUTE 1
+    ret obSend chan body
+  end
+  ret udpSend ncFd chan leRead chan NC_DEST 8 body
+end
+fn ncRecv chan view uchar 448 body edit uchar * ms ulong to long
+  if eq get chan NC_ROUTE NZ_ROUTE
+    ret nzRead chan body ms
+  end
+  src = new ulong 1 0
+  ret obRead chan body src ms
+end
+
+note Drop unrelated, unauthenticated records before they can advance a
+note stage or consume a retry. A bad authenticated result still fails closed.
+fn ncAuthentic base view uchar * record view uchar * seq ulong to bool
+  if or lt len record 40 gt len record 1440
+    ret false
+  end
+  if not ntValid record 16 seq
+    ret false
+  end
+  kn = new uchar 44 0
+  buf = new uchar 4024 0
+  ntNonce base seq kn
+  ok = ntDecrypt kn record buf
+  ntWipe buf
+  ret ok
+end
+
+fn ncServerValid chan view uchar 448 c view uchar 160 s view uchar 160 to bool
+  h = new uchar 32 0
+  if or not ntValid s 2 0 not same part s 16 32 part chan 64 32
+    ret false
+  end
+  ntHash c s h
+  ret ntVerify part chan 64 32 ntServer h part s 96 64
+end
+
+fn ncResponse chan view uchar 448 tx view uchar * rx view uchar * to bool
+  c = new uchar 160 0
+  s = new uchar 160 0
+  d = new uchar 96 0
+  if and eq len rx 96 eq len tx 96
+    if not same part rx 0 32 part tx 0 32
+      ret false
+    end
+    copyTo d 0 rx
+    ret ncDiscovered chan true d
+  end
+  if and eq len rx 160 eq len tx 160
+    copyTo c 0 tx
+    copyTo s 0 rx
+    ret ncServerValid chan c s
+  end
+  if lt len tx 16
+    ret false
+  end
+  ret ncAuthentic part chan NC_SERVER 44 rx leRead tx 8 4
+end
+
+note Bound both time and work. Retries transmit the same bytes. Filter
+note unrelated traffic, late duplicates and wrong-length datagrams.
+fn ncExchange chan view uchar 448 tx view uchar * rx edit uchar * limit ulong to int
+  spacing = ulong 125
+  if eq get chan NC_ROUTE NZ_ROUTE
+    note The private path performs a fresh ephemeral exchange per hop,
+    note in both directions. Do not flood it with overlapping retries.
+    spacing = ulong 2000
+    limit = ulong 4500
+  end
+  until = add netNow limit
+  retry = ulong 0
+  for i ulong 128
+    now = netNow
+    if ge now until
+      ret 75
+    end
+    if ge now retry
+      if not ncSend chan tx
+        ret 75
+      end
+      now = netNow
+      if ge now until
+        ret 75
+      end
+      retry = add now spacing
+    end
+    stop = retry
+    if gt stop until
+      stop = until
+    end
+    got = ncRecv chan rx sub stop now
+    if eq got long len rx
+      if ncResponse chan tx rx
+        ret 0
+      end
+    end
+    if eq got -1
+      ret 75
+    end
+  end
+  ret 75
+end
+
+fn ncDiscover chan view uchar 448 to int
+  tx = new uchar 96 0
+  rx = new uchar 96 0
+  if not ncDiscovery chan false tx
+    ret 61
+  end
+  rc = ncExchange chan tx rx 800
+  if ne rc 0
+    ret rc
+  end
+  if not same part tx 0 32 part rx 0 32
+    ret 61
+  end
+  if not ncDiscovered chan true rx
+    ret 61
+  end
+  ret 0
+end
+
+fn ncClientHello chan edit uchar 448 to int
+  p = new uchar 136 0
+  copyTo p 0 part chan 0 136
+  eph = new uchar 32 0
+  c = new uchar 160 0
+  s = new uchar 160 0
+  k = new uchar 88 0
+  if not ntHello p eph c
+    ret 61
+  end
+  rc = ncExchange chan c s 900
+  if ne rc 0
+    ret rc
+  end
+  if not ntFinish p eph c s k
+    ret 61
+  end
+  ntWipe p
+  copyTo chan NC_CLIENT k
+  ntWipe k
+  ret 0
+end
+
+fn ncOpen chan edit uchar 448 sid view uchar 16 to int
+  payload = new uchar 48 0
+  tx = new uchar 88 0
+  rx = new uchar 89 0
+  ack = new uchar 49 0
+  copyTo payload 0 part chan 96 32
+  copyTo payload 32 sid
+  if ne ntSeal part chan NC_CLIENT 44 0 1 payload tx 88
+    ret 61
+  end
+  startNs = nrNow
+  rc = ncExchange chan tx rx 900
+  put nrTimings 1 sub nrNow startNs
+  if ne rc 0
+    ret rc
+  end
+  if ne ntOpen part chan NC_SERVER 44 0 2 rx ack 0
+    ret 61
+  end
+  if not same part ack 0 16 sid
+    ret 61
+  end
+  chip = ulong get ack 16
+  if not tileInit chip
+    ret 61
+  end
+  ok = same part ack 17 32 tileCertSha
+  if not tileLocal
+    ret 69
+  end
+  if not ok
+    ret 61
+  end
+  copyTo chan NC_ID sid
+  put chan 244 uchar chip
+  copyTo chan NC_CERT part ack 17 32
+  leWrite chan NC_SEQ 8 1
+  ret 0
+end
+
+fn ncAcknowledge chan edit uchar 448 req view uchar 88 reply edit uchar 89 to bool
+  payload = new uchar 48 0
+  if ne ntOpen part chan NC_CLIENT 44 0 1 req payload 0
+    ret false
+  end
+  if not same part chan 96 32 part payload 0 32
+    ret false
+  end
+  ack = new uchar 49 0
+  copyTo ack 0 part payload 32 16
+  put ack 16 uchar get tileInfo 0
+  copyTo ack 17 tileCertSha
+  if ne ntSeal part chan NC_SERVER 44 0 2 ack reply 89
+    ret false
+  end
+  copyTo chan NC_ID part payload 32 16
+  leWrite chan NC_SEQ 8 1
+  ret true
+end
+
+fn ncWaitOpen chan edit uchar 448 c view uchar 160 s view uchar 160 pair edit uchar 177 to bool
+  rx = new uchar 160 0
+  req = new uchar 88 0
+  ack = new uchar 89 0
+  until = add netNow 1300
+  if not ncSend chan s
+    ret false
+  end
+  for i ulong 64
+    t = netNow
+    if ge t until
+      break
+    end
+    n = ncRecv chan rx sub until t
+    if eq n 160
+      if same c rx
+        r = ncSend chan s
+      end
+    end
+    if eq n 88
+      copyTo req 0 part rx 0 88
+      if ncAcknowledge chan req ack
+        copyTo pair 0 req
+        copyTo pair 88 ack
+        ret ncSend chan ack
+      end
+    end
+  end
+  ret false
+end
+
+fn ncReplyProbe chan view uchar 448 src ulong msg view uchar * to void
+  b = new uchar 96 0
+  copyTo b 0 msg
+  if ncDiscovered chan false b
+    if ncDiscovery chan true b
+      ok = udpSend ncFd chan src b
+    end
+  end
+end
+
+fn ncAdmit chan edit uchar 448 c view uchar 160 pair edit uchar 177 source ulong to bool
+  p = new uchar 136 0
+  copyTo p 0 part chan 0 136
+  s = new uchar 160 0
+  k = new uchar 88 0
+  ok = ntAccept p c s k
+  ntWipe p
+  if not ok
+    ret false
+  end
+  oldPeer = leRead chan NC_DEST 8
+  oldMode = get chan NC_ROUTE
+  if eq source leRead chan NC_BROKER 8
+    put chan NC_ROUTE 1
+  else
+    put chan NC_ROUTE 0
+    leWrite chan NC_DEST 8 source
+  end
+  copyTo chan NC_CLIENT k
+  ntWipe k
+  if ncWaitOpen chan c s pair
+    ret true
+  end
+  put chan NC_ROUTE oldMode
+  leWrite chan NC_DEST 8 oldPeer
+  ntWipe part chan NC_CLIENT 88
+  ret false
+end
+
+fn ncServeHello chan edit uchar 448 name view uchar * pair edit uchar 177 waitMs ulong to int
+  c = new uchar 160 0
+  from = new ulong 1 0
+  announce = new uchar 96 0
+  pinned = leRead chan NC_DEST 8
+  if ne pinned 0
+    if not ncDiscovery chan false announce
+      ret 61
+    end
+  end
+  until = add netNow waitMs
+  nextMs = ulong 0
+  for i ulong 4096
+    if ge netNow until
+      ret 75
+    end
+    if not ncCurrent chan name
+      ret 65
+    end
+    if and ne pinned 0 ge netNow nextMs
+      sent = ncSend chan announce
+      nextMs = add netNow 320
+    end
+    n = obRead chan c from 100
+    if eq n 96
+      ncReplyProbe chan get from 0 part c 0 96
+    end
+    if ne n 160
+      continue
+    end
+    if ncAdmit chan c pair get from 0
+      ret 0
+    end
+  end
+  ret 75
+end

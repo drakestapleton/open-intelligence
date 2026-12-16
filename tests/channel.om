@@ -1,0 +1,152 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text ncTest "Probe and session bound to verified pool, role, instance and tile\n"
+fn ncTestInit a edit uchar 448 b edit uchar 448 to void
+  seed = new uchar 32 0
+  pub = new uchar 32 0
+  put seed 0 13
+  copyTo a 0 seed
+  ues_pubkey seed pub
+  copyTo a 32 pub
+  copyTo b 64 pub
+  put seed 0 45
+  copyTo b 0 seed
+  ues_pubkey seed pub
+  copyTo a 64 pub
+  copyTo b 32 pub
+  put a 96 2
+  put b 96 2
+end
+fn ncTestCost to bool
+  if not ncSubset 23 18 18
+    ret false
+  end
+  if or ncSubset 17 18 18 ncSubset 23 17 18
+    ret false
+  end
+  if or ncSubset 255 2 2 ncSubset 31 31 0
+    ret false
+  end
+  if not nrProfitable 200000 20000 20000
+    ret false
+  end
+  if nrProfitable 100000 60000 20000
+    ret false
+  end
+  if nrProfitable 100000 0 20000
+    ret false
+  end
+  if nrProfitable 18446744073709551615 9 1
+    ret false
+  end
+  if ne mr_ceil_div_u 1001 1000 2
+    ret false
+  end
+  x = new f32 16 0.0f32
+  y = new f32 16 0.0f32
+  if not nrAccept x y
+    ret false
+  end
+  put y 15 bitcast f32 uint 2147483648
+  if nrAccept x y
+    ret false
+  end
+  put tinyK 0 1.0f32
+  put tinyV 4095 2.0f32
+  put tinyClock 2 13
+  tinyReset
+  if or ne get tinyK 0 0.0f32 ne get tinyV 4095 0.0f32
+    ret false
+  end
+  ret eq get tinyClock 2 0
+end
+
+fn ncTestRecord a view uchar 448 to bool
+  req = new uchar 236 0
+  msg = new uchar 196 0
+  if ne ntSeal part a NC_CLIENT 44 9 4 msg req 236
+    ret false
+  end
+  if not ncAuthentic part a NC_CLIENT 44 req 9
+    ret false
+  end
+  if ncAuthentic part a NC_CLIENT 44 req 10
+    ret false
+  end
+  if ncAuthentic part a NC_SERVER 44 req 9
+    ret false
+  end
+  put req 235 xor get req 235 1
+  ret not ncAuthentic part a NC_CLIENT 44 req 9
+end
+
+fn main to int
+  if not ncTestCost
+    ret 16
+  end
+  a = new uchar 448 0
+  b = new uchar 448 0
+  d = new uchar 96 0
+  ncTestInit a b
+  if not tileLocal
+    ret 1
+  end
+  if not ncDiscovery a false d
+    ret 2
+  end
+  if not ncDiscovered b false d
+    ret 3
+  end
+  if ncDiscovered b true d
+    ret 4
+  end
+  if not ncDiscovery b true d
+    ret 5
+  end
+  if not ncDiscovered a true d
+    ret 6
+  end
+  put a 96 3
+  if ncDiscovered a true d
+    ret 7
+  end
+  put a 96 2
+  plain = new uchar 48 0
+  copyTo plain 0 part a 96 32
+  if not entropy part plain 32 16
+    ret 8
+  end
+  if not entropy part a NC_CLIENT 88
+    ret 9
+  end
+  copyTo b NC_CLIENT part a NC_CLIENT 88
+  if not ncTestRecord a
+    ret 17
+  end
+  tx = new uchar 88 0
+  rx = new uchar 89 0
+  if ne ntSeal part a NC_CLIENT 44 0 1 plain tx 88
+    ret 10
+  end
+  if gt argcnt 1
+    put b 96 3
+    if not ncAcknowledge b tx rx
+      ret 61
+    end
+    ret 11
+  end
+  if not ncAcknowledge b tx rx
+    ret 12
+  end
+  ack = new uchar 49 0
+  if ne ntOpen part a NC_SERVER 44 0 2 rx ack 0
+    ret 13
+  end
+  if not same part ack 0 16 part plain 32 16
+    ret 14
+  end
+  if not same part ack 17 32 tileCertSha
+    ret 15
+  end
+  say ncTest
+  ret 0
+end

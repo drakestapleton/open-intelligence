@@ -1,0 +1,75 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Bind Zero-IP's fixed cells to the same local seeded crypto providers.
+note omega-droid-net returns 1 for X25519 success. Zero-IP expects 0.
+fn zxBase pub edit uchar 32 seed view uchar 32 to ulong
+  ret xor 1 x25519_base seed pub
+end
+
+fn zxAgree secret edit uchar 32 seed view uchar * peer view uchar * to ulong
+  k = new uchar 32 0
+  u = new uchar 32 0
+  if or ne len seed 32 ne len peer 32
+    ret 1
+  end
+  copyTo k 0 seed
+  copyTo u 0 peer
+  r = x25519_scalarmult k u secret
+  ntWipe k
+  ret xor 1 r
+end
+
+fn zw_rand dst edit uchar * off ulong n ulong to ulong
+  if gt off len dst
+    ret 1
+  end
+  if gt n sub len dst off
+    ret 1
+  end
+  if entropy part dst off n
+    ret 0
+  end
+  ret 1
+end
+
+fn zw_ed_pubkey seed view uchar * pk edit uchar 32 nid edit uchar 32 to ulong
+  k = new uchar 32 0
+  if ne len seed 32
+    ret 1
+  end
+  copyTo k 0 seed
+  ues_pubkey k pk
+  ntWipe k
+  sha256_oneshot pk nid
+  ret 0
+end
+
+fn zw_ed_sign seed view uchar 32 msg view uchar * n ulong pk edit uchar 32 sig edit uchar 64 to ulong
+  if ne len msg n
+    ret 1
+  end
+  ues_pubkey seed pk
+  if ntSign seed part lf 0 0 msg sig
+    ret 0
+  end
+  ret 1
+end
+
+fn zw_ed_verify pk view uchar 32 sig view uchar 64 msg view uchar * n ulong to ulong
+  if ne len msg n
+    ret 1
+  end
+  if ntVerify pk part lf 0 0 msg sig
+    ret 0
+  end
+  ret 1
+end
+
+fn zw_kem_keygen seed view uchar 64 ek edit uchar 1184 dk edit uchar 2400 to ulong
+  ret mlkem_keygen_seed seed ek dk
+end
+fn zw_kem_encaps ek view uchar 1184 rnd view uchar 32 ct edit uchar 1088 secret edit uchar 32 to ulong
+  ret mlkem_encaps ek rnd ct secret
+end
+fn zw_kem_decaps dk view uchar 2400 ct view uchar 1088 secret edit uchar 32 to ulong
+  ret mlkem_decaps dk ct secret
+end

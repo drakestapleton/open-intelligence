@@ -16,6 +16,9 @@ if [ "$arch" = x86linux ]; then
   OI_EMULATOR=$(command -v qemu-x86_64)
   export OI_EMULATOR
 fi
+stage=${2:-all}
+case "$stage" in all|1|2|3|3-units|3-transport|3-private|3-stock) ;; *) exit 64 ;; esac
+if [ "$stage" = all ] || [ "$stage" = 1 ]; then
 for unit in crypto firewall manifest invite admission open-intelligence; do
   scripts/build.sh "$arch" "$unit"
   if [ "$unit" != open-intelligence ]; then
@@ -26,6 +29,8 @@ timeout -k 10 60 tests/lifecycle.sh "$d/open-intelligence"
 file "$d/open-intelligence"
 wc -c "$d/open-intelligence"
 echo "GATE M1 PASS $arch"
+fi
+if [ "$stage" = all ] || [ "$stage" = 2 ]; then
 for unit in tile wire shard worker stage arm program ocl; do
   scripts/build.sh "$arch" "$unit"
   timeout -k 10 40 ${OI_EMULATOR:+"$OI_EMULATOR"} "$d/$unit"
@@ -51,3 +56,9 @@ elif [ "$arch" = a64linux ]; then
   echo 'NOT_RUN historical native replay requires HISTORICAL_EV'
 fi
 echo "GATE M2 pipeline PASS $arch"
+
+fi
+case "$stage" in
+  all|3) scripts/routes.sh "$arch" ;;
+  3-*) scripts/routes.sh "$arch" "${stage#3-}" ;;
+esac

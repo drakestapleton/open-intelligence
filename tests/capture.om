@@ -1,0 +1,141 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Replay the exact tiny job without session keys. Compare both layer
+note boundaries at each position with every byte offset in the relay capture.
+text observation "12 positions, 24 encrypted stage records, no clear OMPP header, token sequence, logits or boundary vector\n"
+fn capHas data view uchar * pattern view uchar * to bool
+  if gt len pattern len data
+    ret false
+  end
+  for i ulong add 1 sub len data len pattern bound 65537
+    if eq get data i get pattern 0
+      if same part data i len pattern pattern
+        ret true
+      end
+    end
+  end
+  ret false
+end
+fn capInspect data view uchar * to bool
+  ticket = new uchar 16 0
+  seen = new uchar 24 0
+  n = ulong 0
+  start = ulong 0
+  opens = ulong 0
+  hellos = ulong 0
+  for i ulong 512
+    if eq start len data
+      break
+    end
+    if gt add start 2 len data
+      ret false
+    end
+    size = leRead data start 2
+    start = add start 2
+    if or lt size 72 gt add start size len data
+      ret false
+    end
+    if eq i 0
+      copyTo ticket 0 part data add start 16 16
+    end
+    role = ulong get data add start 5
+    payload = obPayload part data start size ticket role
+    if eq payload 0
+      ret false
+    end
+    if eq payload 160
+      hellos = or hellos shl ulong 1 role
+    end
+    seq = leRead data add start 40 4
+    if and eq seq 0 lt payload 160
+      opens = or opens shl ulong 1 role
+    end
+    if eq payload 236
+      if or eq seq 0 gt seq 12
+        ret false
+      end
+      p = add mul sub seq 1 2 role
+      if eq get seen p 0
+        put seen p 1
+        n = add n 1
+      end
+    end
+    start = add start size
+  end
+  if or ne start len data or ne opens 3 ne hellos 3
+    ret false
+  end
+  ret eq n 24
+end
+fn capVector x view f32 16 v edit uchar 64 to void
+  for j ulong 16
+    leWrite v mul j 4 4 ulong bitcast uint get x j
+  end
+end
+fn capReplay b edit uchar * broken bool to int
+  x = new f32 16 0.0f32
+  v = new uchar 64 0
+  w = new uchar 10880 0
+  logit = new f32 32 0.0f32
+  raw = new uchar 128 0
+  ids = new uchar 12 0
+  id32 = new uchar 48 0
+  token = ulong 3
+  if or not tileLocal ne tinyLoad smallBuiltin 0 4 w 0
+    ret 69
+  end
+  tinyReset
+  for i ulong 12
+    put ids i uchar token
+    leWrite id32 mul i 4 4 token
+    tinyEmbed token x
+    if ne tinyRun 0 2 i part w 0 5440 x 0
+      ret 69
+    end
+    capVector x v
+    if and broken eq i 0
+      copyTo b 72 v
+    end
+    if capHas b v
+      ret 61
+    end
+    if ne tinyRun 2 3 i part w 5440 2720 x 0
+      ret 69
+    end
+    capVector x v
+    if capHas b v
+      ret 61
+    end
+    if ne tinyRun 3 4 i part w 8160 2720 x 0
+      ret 69
+    end
+    tinyLogits x logit
+    tinyLogBytes logit raw
+    if capHas b raw
+      ret 61
+    end
+    token = tinyGreedy logit
+  end
+  if or capHas b ids capHas b id32
+    ret 61
+  end
+  ret 0
+end
+fn main to int
+  data = new uchar 65536 0
+  n = readToEnd 0 data
+  if le n 0
+    ret 61
+  end
+  if not capInspect part data 0 ulong n
+    ret 61
+  end
+  if capHas part data 0 ulong n ppMagic
+    ret 61
+  end
+  r = capReplay part data 0 ulong n gt argcnt 1
+  if ne r 0
+    ret r
+  end
+  say observation
+  ret 0
+end

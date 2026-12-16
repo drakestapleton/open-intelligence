@@ -1,0 +1,38 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Darwin sockaddr_in begins with sin_len, sin_family. Descriptors never
+note cross a wire. See compiler/network.om for the fixed operation table.
+fn osFamily to ulong
+  ret 528
+end
+fn osSocket tcp bool to long
+  frame = new uchar 4128 0
+  if tcp
+    ret nsPrimitive 4 frame
+  end
+  ret nsPrimitive 3 frame
+end
+fn osBind fd int frame edit uchar 4128 to bool
+  leWrite frame 0 4 ulong fd
+  ret eq nsPrimitive 5 frame 0
+end
+fn osLocal fd int frame edit uchar 4128 to bool
+  leWrite frame 0 4 ulong fd
+  if ne nsPrimitive 7 frame 0
+    ret false
+  end
+  ret eq leRead frame 24 4 16
+end
+fn osPoll fd int events int ms ulong to long
+  if or gt ms 60000 lt events 0
+    ret -22
+  end
+  frame = new uchar 4128 0
+  leWrite frame 0 4 ulong fd
+  leWrite frame 4 2 ulong events
+  leWrite frame 24 4 ms
+  r = nsPrimitive 6 frame
+  if le r 0
+    ret r
+  end
+  ret long leRead frame 6 2
+end

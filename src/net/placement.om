@@ -1,0 +1,93 @@
+note SPDX-License-Identifier: Apache-2.0
+note Adapted from omega-mv/apps/omega-mesh/mesh_route.om (mr_ceil_div_u,
+note mr_calc_remote_us), seed/ng/memo/memo_policy.om (mp_is_profitable)
+note and apps/omega-mesh/mesh_verify.om (mv_spot_compare_output).
+note The actual encrypted open/ack exchange measures a small round trip.
+note The verifier is timed locally. A peer that cannot beat that overhead
+note even before adding remote compute is not worth auto-selecting.
+text nrAutoCmd "auto"
+text nrLocalTime "local stage ns="
+text nrGrantTime "encrypted open ns="
+text nrVerifyTime "local verification ns="
+text nrLocalPick "auto selected local\n"
+text nrPeerPick "auto selected peer\n"
+text nrFirstTime "first logits ns="
+text nrTotalTime "generation complete ns="
+text nrTransferTime "first remote stage round trip ns="
+global nrTimings ulong 6
+
+fn nrNow to ulong
+  t = monons
+  if lt t 0
+    exit 69
+  end
+  ret ulong t
+end
+
+fn mr_ceil_div_u a ulong b ulong to ulong
+  if eq b 0
+    ret a
+  end
+  q = div a b
+  if gt rem a b 0
+    ret add q 1
+  end
+  ret q
+end
+
+note Require at least 25 percent room for compute and transfer variance.
+note Never use zero, incomplete or unbounded measurements to send a job.
+fn nrProfitable localNs ulong grantNs ulong auditNs ulong to bool
+  if or eq localNs 0 or eq grantNs 0 eq auditNs 0
+    ret false
+  end
+  if or gt localNs 60000000000 or gt grantNs 60000000000 gt auditNs 60000000000
+    ret false
+  end
+  available = mr_ceil_div_u localNs 1000
+  cost = add mr_ceil_div_u grantNs 1000 mr_ceil_div_u auditNs 1000
+  ret gt mul available 4 mul cost 5
+end
+
+fn nrCalibrate w view uchar * replay ulong to ulong
+  x = new f32 16 0.0f32
+  tinyReset
+  put tileReplay 0 replay
+  start = nrNow
+  for i ulong 4
+    tinyEmbed 3 x
+    if ne tinyRun 2 3 i part w 5440 2720 x 0
+      put tileReplay 0 0
+      tinyReset
+      ret 0
+    end
+  end
+  duration = sub nrNow start
+  put tileReplay 0 0
+  tinyReset
+  ret mr_ceil_div_u duration 4
+end
+
+fn nrPlan w view uchar * to bool
+  localNs = nrCalibrate w 0
+  auditNs = nrCalibrate w 1
+  grantNs = get nrTimings 1
+  nrLog nrLocalTime localNs
+  nrLog nrGrantTime grantNs
+  nrLog nrVerifyTime auditNs
+  if nrProfitable localNs grantNs auditNs
+    ok = sendAllBytes 2 nrPeerPick
+    ret true
+  end
+  ok = sendAllBytes 2 nrLocalPick
+  ret false
+end
+
+note Stage answers stay in the request-local KV stream. A different
+note precision, nonfinite entry or even a signed-zero difference refuses.
+fn nrAccept expected view f32 16 observed view f32 16 to bool
+  if not tinyFinite observed
+    ret false
+  end
+  ret tinyEqual expected observed
+end

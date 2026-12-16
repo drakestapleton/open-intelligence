@@ -1,0 +1,91 @@
+; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+; Primitive families and eliminators from specs/native/induction.evp
+; at the Evidentia revision pinned in omc.lock. Empty initial environment.
+recursive Nat 0 0 2 Type
+ctor Nat.zero 0 Nat
+ctor Nat.succ 1 (forall n Nat Nat)
+rec Nat.rec@u
+  (forall motive (forall n Nat Sort@u)
+    (forall base (motive Nat.zero)
+      (forall step (forall n Nat (forall ih (motive n) (motive (Nat.succ n))))
+        (forall n Nat (motive n)))))
+
+inductive Eq@u_1 2 1 1
+  (forall A Sort@u_1 (forall a A (forall b A Prop)))
+ctor Eq.refl@u_1 0
+  (forall A Sort@u_1 (forall a A (Eq@u_1 A a a)))
+recK Eq.rec@u,u_1
+  (forall A Sort@u_1 (forall a A
+    (forall motive (forall b A (forall h (Eq@u_1 A a b) Sort@u))
+      (forall base (motive a (Eq.refl@u_1 A a))
+        (forall b A (forall h (Eq@u_1 A a b) (motive b h)))))))
+
+; Define addition by structural recursion on the second argument.
+def Count.plus (forall x Nat (forall y Nat Nat))
+  (fun x Nat (fun y Nat
+    (Nat.rec@1 (fun n Nat Nat) x (fun n Nat (fun sum Nat (Nat.succ sum))) y)))
+
+inductive Switch 0 0 2 Type
+ctor Switch.off 0 Switch
+ctor Switch.on 0 Switch
+rec Switch.rec@u
+  (forall P (forall b Switch Sort@u) (forall no (P Switch.off)
+    (forall yes (P Switch.on) (forall b Switch (P b)))))
+
+def Switch.and (forall a Switch (forall b Switch Switch))
+  (fun a Switch (fun b Switch
+    (Switch.rec@1 (fun x Switch Switch) Switch.off b a)))
+
+
+; One data record may advance the state only after a fresh epoch check,
+; an exact sequence check, authentication and complete output validation.
+def Transport.commit
+  (forall fresh Switch (forall seq Switch (forall auth Switch (forall exactBits Switch Switch))))
+  (fun fresh Switch (fun seq Switch (fun auth Switch (fun exactBits Switch
+    (Switch.and fresh (Switch.and seq (Switch.and auth exactBits)))))))
+
+theorem Transport.stale
+  (forall seq Switch (forall auth Switch (forall ok Switch
+    (Eq@1 Switch (Transport.commit Switch.off seq auth ok) Switch.off))))
+  by cases
+
+theorem Transport.duplicate
+  (forall fresh Switch (forall auth Switch (forall ok Switch
+    (Eq@1 Switch (Transport.commit fresh Switch.off auth ok) Switch.off))))
+  by cases
+
+theorem Transport.forged
+  (forall fresh Switch (forall seq Switch (forall ok Switch
+    (Eq@1 Switch (Transport.commit fresh seq Switch.off ok) Switch.off))))
+  by cases
+
+theorem Transport.different
+  (forall fresh Switch (forall seq Switch (forall auth Switch
+    (Eq@1 Switch (Transport.commit fresh seq auth Switch.off) Switch.off))))
+  by cases
+
+theorem Transport.progress
+  (Eq@1 Switch (Transport.commit Switch.on Switch.on Switch.on Switch.on) Switch.on)
+  by rfl
+
+; A duplicate can elicit the cached response without invoking the layer.
+def Transport.advance (forall pos Nat (forall apply Switch Nat))
+  (fun pos Nat (fun apply Switch (Switch.rec@1 (fun x Switch Nat) pos (Nat.succ pos) apply)))
+
+theorem Transport.once
+  (forall p Nat
+    (Eq@1 Nat (Transport.advance
+      (Transport.advance p (Transport.commit Switch.on Switch.on Switch.on Switch.on))
+      (Transport.commit Switch.on Switch.on Switch.on Switch.on)) (Nat.succ p)))
+  by intro p rfl
+
+; A promoted standby has independently matched the local replay for this
+; prefix. Any deterministic continuation receives the same state.
+theorem Transport.failover
+  (forall S Type (forall V Type (forall rest (forall u S V)
+    (forall replay S (forall spare S (forall checked (Eq@1 S replay spare)
+      (Eq@1 V (rest replay) (rest spare))))))))
+  by intro S intro V intro rest intro replay intro spare intro checked exact
+    (Eq.rec@0,1 S replay
+      (fun b S (fun h (Eq@1 S replay b) (Eq@1 V (rest replay) (rest b))))
+      (Eq.refl@1 V (rest replay)) spare checked)

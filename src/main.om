@@ -4,12 +4,34 @@ fn main to int
   if eq argcnt 1
     say helpCli
     say tinyHelp
+    say nrHelp
+    say nzHelp
+    say sealHelp
     ret 0
   end
   if optIs 1 cmdHelp
     say helpCli
     say tinyHelp
+    say nrHelp
+    say nzHelp
+    say sealHelp
     ret 0
+  end
+  if or optIs 1 sealName optIs 1 sealVerify
+    ret report sealCli
+  end
+  if nzCommands
+    ret report nzCli
+  end
+  if nrCommands
+    nr = nrCli
+    if eq nr 75
+      ok = sendAllBytes 2 nrTimeout
+    end
+    if eq nr 64
+      ok = sendAllBytes 2 nrHelp
+    end
+    ret report nr
   end
   if computeCommand
     rc = computeCli

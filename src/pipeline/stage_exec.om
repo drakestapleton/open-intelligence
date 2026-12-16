@@ -7,6 +7,10 @@ global tinyClock ulong 4
 global tinyWork ulong 3
 
 fn tinyReset to void
+  for i ulong 4096
+    put tinyK i 0.0f32
+    put tinyV i 0.0f32
+  end
   for i ulong 4
     put tinyClock i 0
   end

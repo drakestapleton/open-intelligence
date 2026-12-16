@@ -1,0 +1,64 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text obPass "OMBG01 exact slots, canonical padding, role, tunnel type and signed endpoint checks passed\n"
+fn main to int
+  peer = new uchar 32 0
+  seed = new uchar 32 0
+  put seed 0 58
+  ues_pubkey seed peer
+  b = new uchar 224 0
+  obHeader b 1 1 192
+  copyTo b 128 peer
+  keys = new uchar 96 0
+  copyTo keys 64 peer
+  if not obSign b 1 seed
+    ret 1
+  end
+  if not obVerify b keys
+    ret 2
+  end
+  put b OB_ECHO 44
+  if obVerify b keys
+    ret 3
+  end
+  if gt argcnt 1
+    ret 61
+  end
+  packet = new uchar 1440 0
+  ticket = new uchar 16 0
+  put ticket 0 90
+  frame = new uchar 236 0
+  ntHeader frame 16 7 220
+  n = obWrap packet frame 0 ticket
+  if ne n 272
+    ret 4
+  end
+  if ne obPayload part packet 0 n ticket 0 236
+    ret 5
+  end
+  if ne obPayload part packet 0 n ticket 1 0
+    ret 6
+  end
+  for i ulong 272
+    if ne obKind part packet 0 i 0
+      ret 7
+    end
+  end
+  put packet 270 1
+  if ne obKind part packet 0 n 0
+    ret 8
+  end
+  put packet 270 0
+  put ticket 0 91
+  if ne obPayload part packet 0 n ticket 0 0
+    ret 9
+  end
+  put frame 0 65
+  if ne obWrap packet frame 0 ticket 0
+    ret 10
+  end
+  if or ne obSize 1408 1440 ne obSize 1409 0
+    ret 11
+  end
+  say obPass
+  ret 0
+end

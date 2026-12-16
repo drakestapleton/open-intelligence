@@ -14,7 +14,9 @@ case "${1:-native}" in
 esac
 case "${2:-open-intelligence}" in
   open-intelligence) name=open-intelligence; main=src/main.om ;;
-  crypto|firewall|manifest|invite|admission|tile|wire|shard|worker|stage|tiny_hashes|program|arm|ocl) name=$2; main=tests/$name.om ;;
+  acvp) name=acvp; main=tests/vectors/driver.om ;;
+  socket_slot) name=socket_slot; main=tests/socket_slot.om ;;
+  crypto|firewall|manifest|invite|admission|tile|wire|shard|worker|stage|tiny_hashes|program|arm|ocl|datagram|tunnel|opaque|broker|zeroip|channel|capture) name=$2; main=tests/$name.om ;;
   *) exit 64 ;;
 esac
 case "$arch" in
@@ -39,11 +41,19 @@ mkdir -p "$dir"
 stage=$(mktemp -d "$dir/compile.XXXXXXXX")
 # The scanner recognizes OM-2 on the first line. Only the target directive differs.
 units=src/core.units
+network=no
 case "$name" in
   crypto|firewall|manifest|invite|admission) ;;
+  datagram|tunnel|opaque|broker) network=yes; units="$units src/net.units" ;;
+  zeroip) network=yes; units="$units src/net.units src/zeroip.units" ;;
+  channel|capture|open-intelligence) network=yes; units="$units src/pipeline.units src/net.units src/zeroip.units src/channel.units" ;;
   *) units="$units src/pipeline.units" ;;
 esac
 case "$driver/$name" in
+  static/acvp)
+    set -- src/vendor/zeroip/sha3.om src/vendor/zeroip/mlkem.om ;;
+  static/socket_slot)
+    set -- src/net/socket_slot.om ;;
   gb10/*)
     shasum -a 256 -c compiler/vendor.sha256 >/dev/null
     set -- $(cat src/gb10.units) $(sed 's@^src/gpu/device_none.om$@src/gpu/device_gb10.om@' $units) ;;
@@ -53,15 +63,30 @@ case "$driver/$name" in
     set -- "$stage/slot.om" $(sed 's@^src/gpu/device_none.om$@src/gpu/device_opencl.om@' $units) ;;
   static/ocl)
     set -- tests/ocl_mock.om $(sed 's@^src/gpu/device_none.om$@src/gpu/device_opencl.om@' $units) ;;
-  *) set -- $(cat $units) ;;
+  *) if [ "$arch" = a64macos ]; then
+       set -- $(sed 's@^src/net/plat_linux.om$@src/net/plat_macos.om@' $units)
+     else
+       set -- $(cat $units)
+     fi ;;
 esac
 scripts/assemble.sh a64linux "$@" "$main" > "$stage/unit.om"
 timeout -k 10 60 omega-inspector scan "$stage/unit.om" --strict --json
+if [ "$name" = open-intelligence ]; then
+  scripts/inspect.sh "$stage" "$@" "$main"
+fi
 {
   if [ "$arch" != a64linux ]; then printf 'target %s\n' "$arch"; fi
   cat "$stage/unit.om"
 } > "$stage/source.om"
-timeout -k 10 60 "$compiler" < "$stage/source.om" > "$stage/$name"
+case "$arch/${OI_X86_EMITTER:-compact}" in
+  x86linux/compact)
+    scripts/compact.sh "$compiler" "$stage"
+    timeout -k 10 60 "$stage/compact" < "$stage/source.om" > "$stage/$name"
+    rm "$stage/compact" ;;
+  x86linux/stock|a64linux/*|a64macos/*)
+    timeout -k 10 60 "$compiler" < "$stage/source.om" > "$stage/$name" ;;
+  *) exit 64 ;;
+esac
 test -s "$stage/$name"
 case "$arch/$name" in
   a64*/open-intelligence|a64*/arm)
@@ -80,6 +105,16 @@ case "$arch/$name" in
     rm "$stage/portable" "$stage/relink" "$stage/refusal" "$stage/neon" "$stage/neon.om" "$stage/neon.scan.json"
     ;;
 esac
+if [ "$network" = yes ]; then
+  scripts/compiler.sh network "$stage"
+  mv "$stage/$name" "$stage/portable"
+  timeout -k 10 45 "$stage/network" <"$stage/portable" >"$stage/$name"
+  test -s "$stage/$name"
+  rc=0
+  timeout -k 10 45 "$stage/network" <"$stage/$name" >"$stage/relink" 2>"$stage/refusal" || rc=$?
+  test "$rc" = 1 && test ! -s "$stage/relink" || exit 61
+  rm "$stage/portable" "$stage/relink" "$stage/refusal" "$stage/network" "$stage/network.om" "$stage/network.scan.json"
+fi
 if [ "$driver" = opencl ]; then
   scripts/compiler.sh icd "$stage"
   mv "$stage/$name" "$stage/raw"

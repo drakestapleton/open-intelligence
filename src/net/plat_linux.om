@@ -1,0 +1,23 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Native seeded Linux transport. Address layout follows omega-droid-net.
+fn osFamily to ulong
+  ret 2
+end
+fn osSocket tcp bool to long
+  if tcp
+    ret socknew 2 1 0
+  end
+  ret socknew 2 2 0
+end
+fn osBind fd int frame edit uchar 4128 to bool
+  ret eq bind fd frame 8 16 0
+end
+fn osLocal fd int frame edit uchar 4128 to bool
+  ret eq sockname fd frame 8 16 16
+end
+fn osPoll fd int events int ms ulong to long
+  if gt ms 60000
+    ret -22
+  end
+  ret waitio fd events mul long ms 1000000
+end

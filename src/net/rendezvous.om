@@ -1,0 +1,167 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Local channel tail. These bytes contain public endpoints, public pins
+note and a random per-pair ticket. They confer no right to a pool stage.
+const NC_ROUTE ulong 245
+const NC_BROKER ulong 296
+const NC_TOKEN ulong 304
+const NC_MAPPED ulong 320
+const NC_ROLE ulong 328
+const NC_RELAY_KEY ulong 336
+text obVia "--via"
+text obDirectLog "rendezvous direct\n"
+text obRelayLog "rendezvous relay\n"
+
+fn obNew chan view uchar 448 req edit uchar 224 to bool
+  role = ulong get chan NC_ROLE
+  obHeader req role 1 192
+  copyTo req OB_KEYS part chan NC_RELAY_KEY 32
+  copyTo req add OB_SELF mul 32 role part chan 32 32
+  copyTo req add OB_SELF mul 32 xor role 1 part chan 64 32
+  if not entropy part req OB_RAND 16
+    ret false
+  end
+  ret obSign req 1 part chan 0 32
+end
+
+fn obMatches req view uchar 224 res view uchar 224 to bool
+  if ne obKind res add 1 ulong get req 8
+    ret false
+  end
+  if ne get req OB_ROLE get res OB_ROLE
+    ret false
+  end
+  if not same part req OB_RAND 16 part res OB_RAND 16
+    ret false
+  end
+  if not netPeer leRead res OB_ECHO 8
+    ret false
+  end
+  if eq get req 8 1
+    if ne leRead res OB_OTHER 8 0
+      ret false
+    end
+  else
+    if not same part req OB_TICKET 40 part res OB_TICKET 40
+      ret false
+    end
+    if ne get req OB_MODE get res OB_MODE
+      ret false
+    end
+    other = leRead res OB_OTHER 8
+    if ne get res OB_MODE 0
+      if ne other 0
+        ret false
+      end
+    else
+      if or not netPeer other eq other leRead res OB_ECHO 8
+        ret false
+      end
+    end
+  end
+  ret obVerify res part req OB_KEYS 96
+end
+
+fn obAsk chan view uchar 448 req view uchar 224 res edit uchar 224 stop ulong to bool
+  fd = int leRead chan 240 4
+  dest = leRead chan NC_BROKER 8
+  from = new ulong 1 0
+  next = ulong 0
+  for i ulong 512
+    now = netNow
+    if ge now stop
+      break
+    end
+    if ge now next
+      if not udpSend fd dest req
+        ret false
+      end
+      next = add now 180
+    end
+    n = udpRead fd from res 90
+    if and eq n 224 eq get from 0 dest
+      if obMatches req res
+        ret true
+      end
+    end
+  end
+  ret false
+end
+
+fn obJoin chan edit uchar 448 key view uchar 32 broker ulong role ulong to int
+  if or gt role 1 not netPeer broker
+    ret 64
+  end
+  if or same key part chan 32 32 same key part chan 64 32
+    ret 65
+  end
+  leWrite chan NC_BROKER 8 broker
+  put chan NC_ROLE uchar role
+  copyTo chan NC_RELAY_KEY key
+  a = new uchar 224 0
+  b = new uchar 224 0
+  if not obNew chan a
+    ret 61
+  end
+  if not obAsk chan a b add netNow 3000
+    ret 75
+  end
+  if not obSign b 3 part chan 0 32
+    ret 61
+  end
+  if not obAsk chan b a add netNow 12000
+    ret 75
+  end
+  copyTo chan NC_TOKEN part a OB_TICKET 16
+  leWrite chan NC_MAPPED 8 leRead a OB_ECHO 8
+  leWrite chan 248 8 leRead a OB_OTHER 8
+  put chan NC_ROUTE 2
+  if eq get a OB_MODE 1
+    put chan NC_ROUTE 1
+  end
+  ret 0
+end
+
+fn obSend chan view uchar 448 data view uchar * to bool
+  packet = new uchar 1440 0
+  n = obWrap packet data ulong get chan NC_ROLE part chan NC_TOKEN 16
+  if eq n 0
+    ret false
+  end
+  ret udpSend int leRead chan 240 4 leRead chan NC_BROKER 8 part packet 0 n
+end
+
+note While punching, accept the invitation only from the signed endpoint or
+note its broker. Once the handshake succeeds the channel pins one route.
+fn obInner chan view uchar 448 packet view uchar * data edit uchar * to long
+  side = xor 1 ulong get chan NC_ROLE
+  size = obPayload packet part chan NC_TOKEN 16 side
+  if or eq size 0 gt size len data
+    ret -2
+  end
+  copyTo data 0 part packet 32 size
+  ret long size
+end
+
+fn obRead chan view uchar 448 data edit uchar * result edit ulong 1 ms ulong to long
+  packet = new uchar 1440 0
+  sender = new ulong 1 0
+  n = udpRead int leRead chan 240 4 sender packet ms
+  if le n 0
+    ret n
+  end
+  src = get sender 0
+  mode = get chan NC_ROUTE
+  put result 0 src
+  if and ne mode 0 eq src leRead chan NC_BROKER 8
+    ret obInner chan part packet 0 ulong n data
+  end
+  if or eq mode 1 gt ulong n len data
+    ret -2
+  end
+  ep = leRead chan 248 8
+  if and ne ep 0 ne src ep
+    ret -2
+  end
+  copyTo data 0 part packet 0 ulong n
+  ret n
+end

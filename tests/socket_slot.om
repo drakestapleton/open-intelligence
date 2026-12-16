@@ -1,0 +1,11 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+fn main to int
+  b = new uchar 4128 0
+  if ne nsPrimitive 99 b sub long 0 69
+    ret 1
+  end
+  if gt argcnt 1
+    ret 69
+  end
+  ret 0
+end

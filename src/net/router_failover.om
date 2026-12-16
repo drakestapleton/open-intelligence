@@ -1,0 +1,332 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Hot standby replays every committed position with the same input and
+note a separately pinned certificate. Only one verified result is committed.
+text nrStep "request position="
+text nrFirst "stage=2 position="
+text nrReady "worker ready tile="
+text nrBye "completed positions="
+text nrHop "standby promoted in ms="
+text nrTimeout "Peer did not answer within the deadline.\n"
+text nrMatched "peer authenticated, tile="
+text nrDelay "discovery ms="
+text nrMsg "Use the explicit public-pool consent path for public jobs.\n"
+global nrCounters ulong 6
+
+fn nrLog label view uchar * n ulong to void
+  line = new uchar 128 0
+  if gt len label 96
+    exit 61
+  end
+  copyTo line 0 label
+  e = add len label 20
+  put line e 10
+  i = e
+  while true bound 21
+    i = sub i 1
+    put line i uchar add 48 rem n 10
+    n = div n 10
+    if eq n 0
+      break
+    end
+  end
+  ok = sendAllBytes 2 label
+  ok = sendAllBytes 2 part line i add 1 sub e i
+end
+
+fn nrSendStop chan view uchar 448 to void
+  b = new uchar 40 0
+  seq = leRead chan NC_SEQ 8
+  if eq seq 0
+    ret
+  end
+  if eq ntSeal part chan NC_CLIENT 44 seq 6 part lf 0 0 b 40
+    ok = ncSend chan b
+  end
+end
+
+fn nrStepWorker chan view uchar 448 packet view uchar * weights view uchar * result edit uchar 236 seq ulong to int
+  req = new uchar 196 0
+  rep = new uchar 196 0
+  h = new uchar 100 0
+  sid = new uchar 16 0
+  rc = ntOpen part chan NC_CLIENT 44 seq 4 packet req
+  if ne rc 0
+    ret rc
+  end
+  copyTo sid 0 part chan NC_ID 16
+  if not tinyContract h sid 2 3 sub seq 1
+    ret 61
+  end
+  rc = tinyServe req rep h weights
+  if ne rc 0
+    ret rc
+  end
+  if ne ntSeal part chan NC_SERVER 44 seq 4 rep result 236
+    ret 61
+  end
+  ret 0
+end
+
+fn nrEnded chan view uchar 448 seq ulong packet view uchar * to bool
+  scratch = new uchar 1 0
+  ret eq ntOpen part chan NC_CLIENT 44 seq 6 packet part scratch 0 0 0
+end
+
+note Handle OPEN and data retransmissions without touching KV or nonces.
+fn nrReceive chan view uchar 448 pair view uchar 177 last view uchar 236 packet edit uchar 236 seq ulong to int
+  n = ncRecv chan packet 90
+  if eq n 88
+    if same part packet 0 88 part pair 0 88
+      ret 3
+    end
+    ret 1
+  end
+  if eq n 40
+    if nrEnded chan seq part packet 0 40
+      ret 2
+    end
+    ret 1
+  end
+  if ne n 236
+    ret 1
+  end
+  if gt seq 1
+    if same last packet
+      ret 4
+    end
+  end
+  if ne leRead packet 8 4 seq
+    ret 1
+  end
+  if not ncAuthentic part chan NC_CLIENT 44 packet seq
+    ret 1
+  end
+  ret 0
+end
+
+fn nrWorker chan view uchar 448 name view uchar * pair view uchar 177 w view uchar * to int
+  msg = new uchar 236 0
+  result = new uchar 236 0
+  last = new uchar 236 0
+  seq = ulong 1
+  endMs = add netNow 10000
+  tinyReset
+  for k ulong 8192
+    if ge netNow endMs
+      ret 75
+    end
+    if not ncCurrent chan name
+      ret 65
+    end
+    rc = nrReceive chan pair last msg seq
+    if not ncCurrent chan name
+      ret 65
+    end
+    if eq rc 3
+      ok = ncSend chan part pair 88 89
+    end
+    if eq rc 4
+      ok = ncSend chan result
+    end
+    if eq rc 2
+      nrLog nrBye sub seq 1
+      ret 0
+    end
+    if ne rc 0
+      continue
+    end
+    if gt seq 64
+      ret 77
+    end
+    rc = nrStepWorker chan msg w result seq
+    if ne rc 0
+      ret rc
+    end
+    if not ncCurrent chan name
+      ret 65
+    end
+    nrLog nrFirst sub seq 1
+    if not ncSend chan result
+      ret 75
+    end
+    copyTo last 0 msg
+    seq = add seq 1
+    endMs = add netNow 10000
+  end
+  ret 75
+end
+
+fn nrServe chan edit uchar 448 name view uchar * to int
+  weights = new uchar 2720 0
+  pair = new uchar 177 0
+  rc = tinyLoad smallBuiltin 2 3 weights
+  if ne rc 0
+    ret rc
+  end
+  nrLog nrReady get tileInfo 0
+  rc = ncServeHello chan name pair 60000
+  if ne rc 0
+    ret rc
+  end
+  ret nrWorker chan name pair weights
+end
+
+fn nrCall chan edit uchar 448 h view uchar 100 x edit f32 16 seq ulong to int
+  req = new uchar 196 0
+  reply = new uchar 196 0
+  tx = new uchar 236 0
+  rx = new uchar 236 0
+  if ne ppPack req h x 196
+    ret 61
+  end
+  if ne ntSeal part chan NC_CLIENT 44 seq 4 req tx 236
+    ret 61
+  end
+  leWrite chan NC_SEQ 8 add seq 1
+  rc = ncExchange chan tx rx 480
+  if ne rc 0
+    ret rc
+  end
+  rc = ntOpen part chan NC_SERVER 44 seq 4 rx reply
+  if ne rc 0
+    ret rc
+  end
+  ret ppUnpack reply h x
+end
+fn nrForward chan edit uchar 448 pos ulong x edit f32 16 to int
+  seq = leRead chan NC_SEQ 8
+  if ne seq add pos 1
+    ret 77
+  end
+  sid = new uchar 16 0
+  h = new uchar 100 0
+  copyTo sid 0 part chan NC_ID 16
+  if not tinyContract h sid 2 3 pos
+    ret 61
+  end
+  copyTo h 68 part chan NC_CERT 32
+  ret nrCall chan h x seq
+end
+
+fn nrRouted primary edit uchar 448 standby edit uchar 448 pos ulong x edit f32 16 to int
+  if eq get nrCounters 0 1
+    ret nrForward standby pos x
+  end
+  have = ne leRead standby NC_SEQ 8 0
+  alternate = new f32 16 0.0f32
+  for i ulong 16
+    put alternate i get x i
+  end
+  start = netNow
+  r = nrForward primary pos x
+  if not have
+    ret r
+  end
+  t = nrForward standby pos alternate
+  if ne t 0
+    if and eq t 75 eq r 0
+      leWrite standby NC_SEQ 8 0
+      ret 0
+    end
+    ret t
+  end
+  if eq r 75
+    elapsed = sub netNow start
+    if gt elapsed 1500
+      ret 75
+    end
+    put nrCounters 0 1
+    put nrCounters 1 elapsed
+    put nrCounters 2 pos
+    nrLog nrHop elapsed
+    for j ulong 16
+      put x j get alternate j
+    end
+    ret 0
+  end
+  if ne r 0
+    ret r
+  end
+  if not nrAccept x alternate
+    ret 61
+  end
+  ret 0
+end
+
+fn nrStage primary edit uchar 448 standby edit uchar 448 w view uchar * pos ulong x edit f32 16 to int
+  if eq get nrTimings 2 1
+    ret tinyRun 0 4 pos w x
+  end
+  rc = tinyRun 0 2 pos part w 0 5440 x
+  if ne rc 0
+    ret rc
+  end
+  expected = new f32 16 0.0f32
+  for j ulong 16
+    put expected j get x j
+  end
+  startNs = nrNow
+  rc = nrRouted primary standby pos x
+  if ne rc 0
+    ret rc
+  end
+  if eq pos 0
+    nrLog nrTransferTime sub nrNow startNs
+  end
+  put tileReplay 0 1
+  rc = tinyRun 2 3 pos part w 5440 2720 expected
+  put tileReplay 0 0
+  if or ne rc 0 not nrAccept expected x
+    ret 61
+  end
+  ret tinyRun 3 4 pos part w 8160 2720 x
+end
+
+fn nrGenerate primary edit uchar 448 standby edit uchar 448 name view uchar * steps ulong token ulong to int
+  w = new uchar 10880 0
+  x = new f32 16 0.0f32
+  logits = new f32 32 0.0f32
+  raw = new uchar 128 0
+  if or eq steps 0 or gt steps 64 ge token 32
+    ret 64
+  end
+  rc = tinyLoad smallBuiltin 0 4 w
+  if ne rc 0
+    ret rc
+  end
+  tinyReset
+  put nrCounters 0 0
+  put nrTimings 2 0
+  if optIs 1 nrAutoCmd
+    if not nrPlan w
+      put nrTimings 2 1
+    end
+  end
+  for pos ulong steps bound 64
+    nrLog nrStep pos
+    if ne get nrCounters 3 0
+      delay = sleepns 80000000
+    end
+    if not ncCurrent primary name
+      ret 65
+    end
+    tinyEmbed token x
+    rc = nrStage primary standby w pos x
+    if ne rc 0
+      ret rc
+    end
+    if not ncCurrent primary name
+      ret 65
+    end
+    tinyLogits x logits
+    tinyLogBytes logits raw
+    say raw
+    if eq pos 0
+      nrLog nrFirstTime sub nrNow get nrTimings 0
+    end
+    token = tinyGreedy logits
+  end
+  nrLog nrTotalTime sub nrNow get nrTimings 0
+  tinyReset
+  ret 0
+end

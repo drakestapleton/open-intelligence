@@ -1,0 +1,177 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Telepathy's unprivileged IPv4 UDP bearer. This application sends
+note authenticated inference traffic, never a raw memory capability.
+const lanPort ulong 8850
+const loopIP ulong 0x7f0000010000
+const noAddr ulong 0xffffffffffffffff
+text netDot "."
+text netColon ":"
+
+fn netNow to ulong
+  ns = monons
+  if lt ns 0
+    exit 69
+  end
+  ret div ulong ns 1000000
+end
+
+fn netAddr word view uchar * to ulong
+  if or lt len word 9 gt len word 21
+    ret noAddr
+  end
+  ip = ulong 0
+  first = ulong 0
+  for i ulong 4
+    term = uchar 46
+    if eq i 3
+      term = 58
+    end
+    p = first
+    while lt p len word bound 22
+      if eq get word p term
+        break
+      end
+      p = add p 1
+    end
+    if or ge p len word eq p first
+      ret noAddr
+    end
+    if and gt sub p first 1 eq get word first 48
+      ret noAddr
+    end
+    oct = parseNum part word first sub p first 255
+    if gt oct 255
+      ret noAddr
+    end
+    ip = or shl ip 8 oct
+    first = add p 1
+  end
+  if or ge first len word gt sub len word first 5
+    ret noAddr
+  end
+  port = parseNum part word first sub len word first 65535
+  if gt port 65535
+    ret noAddr
+  end
+  ret or shl ip 16 port
+end
+
+fn netOption i ulong to ulong
+  b = new uchar 32 0
+  if ge i ulong argcnt
+    ret noAddr
+  end
+  n = argread i b 0 len b
+  if or le n 0 gt n 21
+    ret noAddr
+  end
+  ret netAddr part b 0 ulong n
+end
+
+fn netShow address ulong to void
+  for i ulong 4
+    if ne i 0
+      say netDot
+    end
+    printNum and shr address sub 40 mul i 8 255
+  end
+  say netColon
+  printNum and address 65535
+end
+
+fn netPeer ep ulong to bool
+  top = shr ep 40
+  ret and and gt top 0 lt top 224 ne and ep 65535 0
+end
+
+fn netPut frame edit uchar 4128 ep ulong to void
+  leWrite frame 8 2 osFamily
+  put frame 10 uchar and shr ep 8 255
+  put frame 11 uchar and ep 255
+  for i ulong 4
+    put frame add i 12 uchar and shr ep sub 40 mul i 8 255
+  end
+  leWrite frame 16 8 0
+end
+
+fn netGet frame view uchar 4128 to ulong
+  if ne leRead frame 8 2 osFamily
+    ret noAddr
+  end
+  ip = ulong 0
+  for i ulong 4
+    ip = or shl ip 8 ulong get frame add 12 i
+  end
+  ret or or shl ip 16 shl ulong get frame 10 8 ulong get frame 11
+end
+
+fn netLocal fd int to ulong
+  frame = new uchar 4128 0
+  if not osLocal fd frame
+    ret noAddr
+  end
+  ret netGet frame
+end
+
+fn udpBind ep ulong to int
+  if ge shr ep 40 224
+    ret -1
+  end
+  raw = osSocket false
+  if lt raw 0
+    ret -1
+  end
+  fd = int raw
+  b = new uchar 4128 0
+  netPut b ep
+  if not osBind fd b
+    r = fclose fd
+    ret -1
+  end
+  ret fd
+end
+
+fn udpSend fd int dest ulong data view uchar * to bool
+  if or not netPeer dest or eq len data 0 ge len data 4096
+    ret false
+  end
+  b = new uchar 4128 0
+  leWrite b 0 4 ulong fd
+  leWrite b 4 4 len data
+  netPut b dest
+  copyTo b 32 data
+  ret eq nsPrimitive 1 b long len data
+end
+
+note An extra byte distinguishes a truncated datagram from a valid full one.
+note Return zero on timeout, -1 on device error and -2 on malformed input.
+fn udpRead fd int src edit ulong 1 data edit uchar * ms ulong to long
+  put src 0 noAddr
+  r = osPoll fd 1 ms
+  if le r 0
+    ret r
+  end
+  b = new uchar 4128 0
+  leWrite b 0 4 ulong fd
+  leWrite b 4 4 4096
+  n = nsPrimitive 2 b
+  if or eq n -35 eq n -11
+    ret 0
+  end
+  if lt n 0
+    ret -1
+  end
+  if or eq n 0 ge n 4096
+    ret -2
+  end
+  if or gt ulong n len data ne leRead b 24 4 16
+    ret -2
+  end
+  ep = netGet b
+  if not netPeer ep
+    ret -2
+  end
+  copyTo data 0 part b 32 ulong n
+  put src 0 ep
+  ret n
+end

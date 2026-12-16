@@ -9,3 +9,5 @@ The tile compiler work in the pinned Omega revision includes the synthesis and A
 OpenAI Codex recorded the clean-archive checks and hardware limits in the M2 receipt.
 
 OpenAI Codex integrated the compiler, specialized its Arm entry point, implemented the four-layer fixture, range loader, framing, process router, GPU adapters, CPU checks and native proof graphs, and ran the milestone tests under Drake's direction. The compiler, chip data, NVRM and OpenCL interfaces, simulators, math routines and proof primitives derive from the Omega and Evidentia contributors' work. [The pipeline guide](docs/PIPELINE.md) identifies sources and local changes.
+
+OpenAI Codex implemented and tested the network path, compact x86 emitter, privacy adapter, checkpoint exchange, cost screen, fault controls and native transport proofs under Drake's direction. The [transport guide](docs/TRANSPORT.md) describes adaptations of Omega, Telepathy, Droid Net, ResIR, Zero-IP, SI-2 and Bazinga. The original authors retain credit for those projects and the upstream validation corpus.

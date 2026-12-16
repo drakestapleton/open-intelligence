@@ -2,12 +2,13 @@
 # Host-only assembly of the pinned, seeded tile compiler and independent gate.
 set -eu
 cd "$(dirname "$0")/.."
-tool=${1:?pack, neon, icd, tilec or gate}
+tool=${1:?pack, neon, icd, network, tilec or gate}
 dir=${2:?output directory}
 case "$tool" in
   pack) tail='compiler/frame.om compiler/pack.om' ;;
   neon) tail='compiler/frame.om src/gpu/catalog.om compiler/neon.om' ;;
   icd) tail='src/core/hex.om compiler/icd.om' ;;
+  network) tail='src/vendor/net/sha256.om src/core/hex.om compiler/network.om' ;;
   tilec) tail=compiler/vendor/gpu/tile/tilec.om ;;
   gate) tail='compiler/vendor/seed/ng/verify/egp3_checker.om compiler/vendor/gpu/tile/gate.om' ;;
   *) exit 64 ;;
@@ -26,7 +27,7 @@ mkdir -p "$dir"
 d=$(mktemp -d "$dir/compile.XXXXXXXX")
 # Hoist top-level declarations. Keep the upstream CLI's temporary fixtures
 # private to the test directory. No change to the checked-in vendor tree.
-if [ "$tool" = icd ]; then
+if [ "$tool" = icd ] || [ "$tool" = network ]; then
   set -- $tail
 else
   set -- $(cat compiler/tile.units) $tail

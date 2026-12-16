@@ -1,0 +1,283 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Adapted from omega-droid-net/src/proto.om. One bounded UDP record per
+note OMTN01 message. No process-wide secret, relay target or wildcard trust.
+text ntMagic "OMTN"
+text ntClient "OMTN01-C2S-HELLO"
+text ntServer "OMTN01-S2C-HELLO"
+text ntTranscript "OMTN01-TRANSCRIPT"
+text ntC2S "OMTN01-KDF-C2S"
+text ntS2C "OMTN01-KDF-S2C"
+text ntIVC "OMTN01-IV-C2S"
+text ntIVS "OMTN01-IV-S2C"
+
+fn ntWipe b edit uchar * to void
+  for i ulong len b bound 65536
+    put b i 0
+  end
+end
+
+note Profile record: local seed and public key, remote key, verified pool
+note digest and next empty history slot. Only actual contributors run stages.
+fn ntProfile name view uchar * remote view uchar 32 data edit uchar 136 server bool onion bool to int
+  seed = new uchar 32 0
+  me = new uchar 32 0
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  if ne loadSlot name 0 seed 32
+    ret 61
+  end
+  ues_pubkey seed me
+  r = pmLoad name me m ix
+  if lt r 0
+    ntWipe seed
+    ret int neg r
+  end
+  if not ncEdge m ix me remote server onion
+    ntWipe seed
+    ret 65
+  end
+  digest = new uchar 32 0
+  hashBytes part m 0 add get ix 7 96 digest
+  copyTo data 0 seed
+  copyTo data 32 me
+  copyTo data 64 remote
+  copyTo data 96 digest
+  leWrite data 128 8 ulong r
+  ntWipe seed
+  ret 0
+end
+
+note Append-only local state. Any new entry, torn update or I/O error
+note terminates the grant. A new connection must validate the new head.
+fn ntFresh name view uchar * p view uchar 136 to bool
+  b = new uchar 1 0
+  ret eq loadSlot name leRead p 128 8 b -2
+end
+
+fn ntHeader wireBuf edit uchar * kind ulong seq ulong size ulong to void
+  copyTo wireBuf 0 ntMagic
+  leWrite wireBuf 4 2 1
+  leWrite wireBuf 6 2 kind
+  leWrite wireBuf 8 4 seq
+  leWrite wireBuf 12 4 size
+end
+
+fn ntValid buf view uchar * kind ulong seq ulong to bool
+  if or lt len buf 16 ge seq 4294967295
+    ret false
+  end
+  if not same part buf 0 4 ntMagic
+    ret false
+  end
+  if or ne leRead buf 4 2 1 ne leRead buf 6 2 kind
+    ret false
+  end
+  ret and eq leRead buf 8 4 seq eq leRead buf 12 4 sub len buf 16
+end
+
+fn ntSign sk view uchar * domain view uchar * m view uchar * sig edit uchar * to bool
+  if or ne len sk 32 ne len sig 64
+    ret false
+  end
+  if or gt len domain 64 gt len m 4096
+    ret false
+  end
+  whole = new uchar 65536 0
+  copyTo whole 0 domain
+  copyTo whole len domain m
+  key = new uchar 32 0
+  signature = new uchar 64 0
+  copyTo key 0 sk
+  ues_sign key whole add len domain len m signature
+  ntWipe key
+  copyTo sig 0 signature
+  ret true
+end
+
+fn ntVerify pk view uchar * domain view uchar * m view uchar * sig view uchar * to bool
+  if or ne len pk 32 ne len sig 64
+    ret false
+  end
+  if or gt len domain 64 gt len m 4096
+    ret false
+  end
+  whole = new uchar 65536 0
+  copyTo whole 0 domain
+  copyTo whole len domain m
+  key = new uchar 32 0
+  signature = new uchar 64 0
+  copyTo key 0 pk
+  copyTo signature 0 sig
+  ret eq edverify key whole add len domain len m signature 0 1
+end
+
+fn ntStart p view uchar 136 eph edit uchar 32 msg edit uchar 160 kind ulong to bool
+  if or not entropy eph not entropy part msg 80 16
+    ret false
+  end
+  ntHeader msg kind 0 144
+  copyTo msg 16 part p 32 32
+  pub = new uchar 32 0
+  if ne x25519_base eph pub 1
+    ret false
+  end
+  copyTo msg 48 pub
+  ret true
+end
+
+fn ntHello p view uchar 136 eph edit uchar 32 msg edit uchar 160 to bool
+  if not ntStart p eph msg 1
+    ret false
+  end
+  tmp = new uchar 64 0
+  if not ntSign part p 0 32 ntClient part msg 0 96 tmp
+    ret false
+  end
+  copyTo msg 96 tmp
+  ret true
+end
+
+fn ntCheckHello p view uchar 136 c view uchar 160 to bool
+  if or not ntValid c 1 0 not same part c 16 32 part p 64 32
+    ret false
+  end
+  ret ntVerify part p 64 32 ntClient part c 0 96 part c 96 64
+end
+
+fn ntHash c view uchar 160 s view uchar 160 digest edit uchar 32 to void
+  shs_init
+  shs_update ntTranscript 0 len ntTranscript
+  shs_update c 16 32
+  shs_update s 16 32
+  shs_update c 48 32
+  shs_update s 48 32
+  shs_update c 80 16
+  shs_update s 80 16
+  shs_final digest
+end
+
+fn ntDerive label view uchar * secret view uchar 32 digest view uchar 32 dst edit uchar * to void
+  key = new uchar 32 0
+  shs_init
+  shs_update label 0 len label
+  shs_update secret 0 32
+  shs_update digest 0 32
+  shs_final key
+  copyTo dst 0 part key 0 len dst
+  ntWipe key
+end
+
+note The two traffic directions use distinct keys and IVs. The per-handshake
+note secret is discarded after derivation. Both endpoints store C2S first.
+fn ntKeys keys edit uchar 88 eph edit uchar 32 peer view uchar 160 h view uchar 32 to bool
+  raw = new uchar 32 0
+  pub = new uchar 32 0
+  readKey peer 48 pub
+  ok = x25519_scalarmult eph pub raw
+  ntWipe eph
+  if ne ok 1
+    ret false
+  end
+  ntDerive ntC2S raw h part keys 0 32
+  ntDerive ntIVC raw h part keys 32 12
+  ntDerive ntS2C raw h part keys 44 32
+  ntDerive ntIVS raw h part keys 76 12
+  ntWipe raw
+  ret true
+end
+
+fn ntAccept p view uchar 136 c view uchar 160 s edit uchar 160 keys edit uchar 88 to bool
+  if not ntCheckHello p c
+    ret false
+  end
+  eph = new uchar 32 0
+  h = new uchar 32 0
+  if not ntStart p eph s 2
+    ret false
+  end
+  ntHash c s h
+  if not ntKeys keys eph c h
+    ret false
+  end
+  ret ntSign part p 0 32 ntServer h part s 96 64
+end
+
+fn ntFinish p view uchar 136 eph edit uchar 32 c view uchar 160 s view uchar 160 keys edit uchar 88 to bool
+  if or not ntValid s 2 0 not same part s 16 32 part p 64 32
+    ret false
+  end
+  h = new uchar 32 0
+  ntHash c s h
+  if not ntVerify part p 64 32 ntServer h part s 96 64
+    ret false
+  end
+  ret ntKeys keys eph s h
+end
+
+fn ntNonce base view uchar * seq ulong kn edit uchar 44 to void
+  if ne len base 44
+    exit 61
+  end
+  copyTo kn 0 base
+  for i ulong 8
+    v = uchar and shr seq mul i 8 255
+    put kn add 36 i xor get kn add 36 i v
+  end
+end
+
+note Callers advance the sequence once per plaintext. Retransmit the prior
+note ciphertext, never re-encrypt different content at the same sequence.
+fn ntSeal base view uchar * seq ulong kind ulong payload view uchar * wireBuf edit uchar * to ulong
+  if or ge seq 4294967295 or eq kind 0 gt kind 255
+    ret 0
+  end
+  if or gt len payload 4000 lt len wireBuf add len payload 40
+    ret 0
+  end
+  a = new uchar 16 0
+  kn = new uchar 44 0
+  ntNonce base seq kn
+  n = add len payload 24
+  ntHeader a 16 seq n
+  copyTo wireBuf 0 a
+  leWrite wireBuf 16 8 or kind shl len payload 32
+  copyTo wireBuf 24 payload
+  r = aead_chacha_seal kn a part wireBuf 16 n
+  ntWipe kn
+  if ne r 0
+    ret 0
+  end
+  ret add n 16
+end
+
+fn ntDecrypt kn edit uchar 44 msg view uchar * b edit uchar 4024 to bool
+  n = sub len msg 16
+  copyTo b 0 part msg 16 n
+  r = aead_chacha_open kn part msg 0 16 part b 0 n
+  ntWipe kn
+  ret eq r 0
+end
+
+fn ntOpen base view uchar * seq ulong kind ulong msg view uchar * payload edit uchar * to int
+  if or lt len msg 40 gt len msg 4040
+    ret 61
+  end
+  if ne leRead msg 8 4 seq
+    ret 77
+  end
+  if or not ntValid msg 16 seq ne sub len msg 40 len payload
+    ret 61
+  end
+  kn = new uchar 44 0
+  buf = new uchar 4024 0
+  ntNonce base seq kn
+  if not ntDecrypt kn msg buf
+    ret 61
+  end
+  if ne leRead buf 0 8 or kind shl len payload 32
+    ret 61
+  end
+  copyTo payload 0 part buf 8 len payload
+  ntWipe buf
+  ret 0
+end

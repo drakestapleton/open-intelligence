@@ -1,0 +1,247 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Single pair relay. No pool seed or traffic keys. Broker local record
+note 0 seed, 32 three public keys, 128 boot nonce, 144 endpoints,
+note 160 signed endpoint nonces, 192 fd, 196 relay only, 197 capture,
+note 200 packet count, 208 per-direction budget, 224 forwarding count.
+text obBrokerCmd "broker"
+text obPassive "--relay-only"
+text obCapture "--capture"
+text obReady "broker ready\n"
+text obBlocked "Pair admission refused.\n"
+text obFinished "broker complete\n"
+
+fn obSide slot ulong to ulong
+  ret add 144 mul slot 8
+end
+
+fn obVouched rec view uchar 240 session view uchar * addr ulong side ulong to bool
+  if ne leRead rec obSide side 8 addr
+    ret false
+  end
+  ret same session part rec add 160 mul side 16 16
+end
+
+note Only the verified signer at its returned source address can claim a slot.
+note The challenge is server generated, bound to both pinned keys and a
+note fresh endpoint nonce. A registration never displaces another one.
+fn obAnswer rec edit uchar 240 m edit uchar 224 src ulong to bool
+  if not netPeer src
+    ret false
+  end
+  kind = obKind m
+  if and ne kind 1 ne kind 3
+    ret false
+  end
+  if not obVerify m part rec 32 96
+    ret false
+  end
+  role = ulong get m OB_ROLE
+  pos = obSide role
+  known = leRead rec pos 8
+  remote = leRead rec obSide xor role 1 8
+  if or eq src remote ne leRead m OB_OTHER 8 0
+    ret false
+  end
+  if ne known 0
+    if not obVouched rec part m OB_RAND 16 src role
+      ret false
+    end
+  end
+  if eq kind 1
+    if or ne leRead m OB_ECHO 8 0 ne get m OB_MODE 0
+      ret false
+    end
+    copyTo m OB_TICKET part rec 128 16
+    leWrite m OB_ECHO 8 src
+    put m OB_MODE get rec 196
+    ret obSign m 2 part rec 0 32
+  end
+  if or ne leRead m OB_ECHO 8 src ne get m OB_MODE get rec 196
+    ret false
+  end
+  if not same part m OB_TICKET 16 part rec 128 16
+    ret false
+  end
+  if eq known 0
+    leWrite rec pos 8 src
+    copyTo rec add 160 mul role 16 part m OB_RAND 16
+  end
+  if eq remote 0
+    ret false
+  end
+  if eq get rec 196 0
+    leWrite m OB_OTHER 8 remote
+  end
+  ret obSign m 4 part rec 0 32
+end
+
+note No transit unless the opposite role proved reachability. Endpoints
+note authenticate all inner bytes independently including the sequence.
+fn obForward rec edit uchar 240 packet view uchar * src ulong to ulong
+  if ne obKind packet 5
+    ret 0
+  end
+  role = ulong get packet OB_ROLE
+  other = leRead rec obSide xor role 1 8
+  if or eq other 0 ne leRead rec obSide role 8 src
+    ret 0
+  end
+  size = obPayload packet part rec 128 16 role
+  if eq size 0
+    ret 0
+  end
+  if eq size 160
+    if not same part packet 48 32 part rec add 64 mul role 32 32
+      ret 0
+    end
+  end
+  slot = add 208 mul 8 role
+  n = leRead rec slot 8
+  if ge n 1024
+    ret 0
+  end
+  leWrite rec slot 8 add n 1
+  leWrite rec 224 8 add leRead rec 224 8 1
+  ret other
+end
+
+fn obLog packet view uchar * to bool
+  h = new uchar 2 0
+  leWrite h 0 2 len packet
+  if not sendAllBytes 1 h
+    ret false
+  end
+  ret sendAllBytes 1 packet
+end
+
+fn obDispatch rec edit uchar 240 packet view uchar * src ulong to int
+  fd = int leRead rec 192 4
+  kind = obKind packet
+  if eq kind 0
+    ret 0
+  end
+  if eq kind 5
+    dest = obForward rec packet src
+    if eq dest 0
+      ret 0
+    end
+    if ne get rec 197 0
+      if not obLog packet
+        ret 73
+      end
+    end
+    if not udpSend fd dest packet
+      ret 75
+    end
+    ret 1
+  end
+  if and ne kind 1 ne kind 3
+    ret 0
+  end
+  msg = new uchar 224 0
+  copyTo msg 0 packet
+  if obAnswer rec msg src
+    if not udpSend fd src msg
+      ret 75
+    end
+  end
+  ret 0
+end
+
+fn obLoop rec edit uchar 240 to int
+  fd = int leRead rec 192 4
+  src = new ulong 1 0
+  b = new uchar 1440 0
+  stop = add netNow 60000
+  idle = stop
+  ok = sendAllBytes 2 obReady
+  for i ulong 4096
+    now = netNow
+    if or ge now stop ge now idle
+      break
+    end
+    n = udpRead fd src b 100
+    if eq n -1
+      ret 69
+    end
+    if le n 0
+      continue
+    end
+    rc = obDispatch rec part b 0 ulong n get src 0
+    if gt rc 1
+      ret rc
+    end
+    if eq rc 1
+      idle = add netNow 4000
+      if eq n 80
+        idle = add netNow 650
+      end
+    end
+    if and eq rc 0 and ne leRead rec 144 8 0 ne leRead rec 152 8 0
+      if eq idle stop
+        idle = add netNow 4800
+      end
+    end
+  end
+  if or eq leRead rec 144 8 0 eq leRead rec 152 8 0
+    ret 75
+  end
+  ok = sendAllBytes 2 obFinished
+  ret 0
+end
+
+fn obRun name view uchar * to int
+  if or lt argcnt 6 gt argcnt 8
+    ret 64
+  end
+  rec = new uchar 240 0
+  ep = netOption 5
+  if not netPeer ep
+    ret 64
+  end
+  for i ulong sub ulong argcnt 6 bound 2
+    if optIs add 6 i obPassive
+      put rec 196 1
+      continue
+    end
+    if not optIs add 6 i obCapture
+      ret 64
+    end
+    put rec 197 1
+  end
+  seed = new uchar 32 0
+  if ne loadSlot name 0 seed 32
+    ret 61
+  end
+  pk = new uchar 32 0
+  ues_pubkey seed pk
+  copyTo rec 0 seed
+  ntWipe seed
+  copyTo rec 32 pk
+  if not optKey 3 pk
+    ret 64
+  end
+  copyTo rec 64 pk
+  if same part rec 32 32 pk
+    ret 64
+  end
+  if not optKey 4 pk
+    ret 64
+  end
+  if or same part rec 32 32 pk same part rec 64 32 pk
+    ret 64
+  end
+  copyTo rec 96 pk
+  if not entropy part rec 128 16
+    ret 73
+  end
+  fd = udpBind ep
+  if lt fd 0
+    ret 69
+  end
+  leWrite rec 192 4 ulong fd
+  rc = obLoop rec
+  r = fclose fd
+  ntWipe rec
+  ret rc
+end

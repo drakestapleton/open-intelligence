@@ -1,0 +1,49 @@
+--- omc.om
++++ omc.om
+@@ -8760,6 +8760 @@
+-j = ulong 0
+-while lt j 18
+-xload 0 j
+-xmem 137 0 4 mul j 8
+-j = add j 1
+-end
++xmirror 0
+@@ -24351,0 +24347,27 @@
++note OI x86linux. Copy exactly 18 private virtual registers between
++note [RBP-8-8*j] and [RSP+8*j]. No stack growth, argument reordering or
++note change to the frame contract. RAX is live on return. Use only the
++note call-scratch registers RCX, RDX, R10 and R11. No string-direction flag.
++fn xmirror backwards ulong to void
++xrr 137 11 5
++xrr 137 10 4
++emitb 185
++xword 18
++loop = get oc 0
++xb 73 131 235
++emitb 8
++if eq backwards 0
++xb 73 139 19
++xb 73 137 18
++else
++xb 73 139 18
++xb 73 137 19
++end
++xb 73 131 194
++emitb 8
++emitb 255
++emitb 201
++emitb 117
++emitb uchar and sub loop add get oc 0 1 255
++end
++
+@@ -24354,0 +24377 @@
++xmirror 1
+@@ -24358,8 +24380,0 @@
+-end
+-j = ulong 0
+-while lt j 18
+-if ne j rd
+-xmem 139 0 4 mul j 8
+-xstore 0 j
+-end
+-j = add j 1

@@ -1,0 +1,209 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text zxPass "OMZ1 signed hybrid handshake, transcript, identity, three hops, size, tamper and replay passed\n"
+fn zxTestHandshake bad bool to int
+  cs = new uchar 32 0
+  ss = new uchar 32 0
+  ch = new uchar 1400 0
+  sh = new uchar 1400 0
+  cid = new uchar 32 0
+  sid = new uchar 32 0
+  eph = new uchar 32 0
+  clientkey = new uchar 32 0
+  serverkey = new uchar 32 0
+  put cs 0 33
+  put ss 0 57
+  if ne zh_init_identity ss 0
+    ret 1
+  end
+  for i ulong 32
+    put sid i get zh_nid i
+  end
+  if ne zh_init_identity cs 0
+    ret 2
+  end
+  if ne zh_client_build_ch sid ch 0
+    ret 3
+  end
+  for i ulong 32
+    put cid i get zh_nid i
+    put eph i get zh_x_sk i
+  end
+  if ne zh_init_identity ss 0
+    ret 4
+  end
+  put ch 1336 xor get ch 1336 1
+  if ne zh_server_handle_ch ch sh 3
+    ret 5
+  end
+  put ch 1336 xor get ch 1336 1
+  if ne zh_server_handle_ch ch sh 0
+    ret 6
+  end
+  for i ulong 32
+    put clientkey i get zh_key_c2s i
+    put serverkey i get zh_key_s2c i
+  end
+  if ne zh_init_identity cs 0
+    ret 7
+  end
+  for i ulong 32
+    put zh_x_sk i get eph i
+  end
+  if ne zh_client_handle_sh sh cid 2
+    ret 8
+  end
+  if bad
+    put sh 1240 xor get sh 1240 1
+    if eq zh_client_handle_sh sh sid 6
+      ret 61
+    end
+    ret 9
+  end
+  if ne zh_client_handle_sh sh sid 0
+    ret 10
+  end
+  if same clientkey serverkey
+    ret 11
+  end
+  for i ulong 32
+    if ne get clientkey i get zh_key_c2s i
+      ret 12
+    end
+    if ne get serverkey i get zh_key_s2c i
+      ret 13
+    end
+  end
+  zh_wipe_session
+  ret 0
+end
+
+fn zxTestHops to int
+  cell = new uchar 1400 0
+  seed = new uchar 32 0
+  sk = new uchar 32 0
+  nid = new uchar 32 0
+  msg = new uchar 997 0
+  for i ulong 996
+    put msg i uchar and i 255
+  end
+  zo_replay_reset
+  for h ulong 3
+    put seed 0 uchar add h 80
+    if ne zh_init_identity seed 0
+      ret 14
+    end
+    for i ulong 32
+      put zo_hop_nid add mul h 32 i get zh_nid i
+      put zo_hop_xpk add mul h 32 i get zh_x_pk i
+    end
+  end
+  if eq zo_build_3hop msg 997 cell 0
+    ret 15
+  end
+  if ne zo_build_3hop part msg 0 996 996 cell 0
+    ret 16
+  end
+  for h ulong 3
+    put seed 0 uchar add h 80
+    if ne zh_init_identity seed 0
+      ret 17
+    end
+    for i ulong 32
+      put sk i get zh_x_sk i
+      put nid i get zh_nid i
+    end
+    put cell 1399 xor get cell 1399 2
+    if ne zo_peel_hop cell sk nid 3
+      ret 18
+    end
+    put cell 1399 xor get cell 1399 2
+    if ne zo_peel_hop cell sk nid 0
+      ret 19
+    end
+    if lt h 2
+      if ne get zo_peel_kind 0 1
+        ret 20
+      end
+      for i ulong 32
+        if ne get zo_peel_next_nid i get zo_hop_nid add mul add h 1 32 i
+          ret 21
+        end
+      end
+    else
+      if or ne get zo_peel_kind 0 2 ne get zo_peel_mlen 0 996
+        ret 22
+      end
+      for i ulong 996
+        if ne get zo_peel_msg i get msg i
+          ret 23
+        end
+      end
+    end
+    if ne zo_peel_hop cell sk nid 4
+      ret 24
+    end
+    for i ulong 1400
+      put cell i get zo_peel_cell i
+    end
+  end
+  ret 0
+end
+
+fn zxTestFrames to bool
+  cell = new uchar 1400 0
+  answer = new uchar 1400 0
+  id = new uchar 32 0
+  zw_cell_init cell ZW_TYPE_HS_SH id id
+  put cell 987 97
+  digest = new uchar 32 0
+  hashBytes cell digest
+  state = new uchar 33 0
+  f = new uchar 734 0
+  put f 0 uchar ZW_TYPE_HS_SH
+  copyTo f 2 digest
+  put f 1 1
+  copyTo f 34 part cell 700 700
+  for i ulong 2
+    if nzFragment answer state f ZW_TYPE_HS_SH
+      ret false
+    end
+  end
+  put f 1 3
+  if nzFragment answer state f ZW_TYPE_HS_SH
+    ret false
+  end
+  put f 1 0
+  copyTo f 34 part cell 0 700
+  if nzFragment answer state f ZW_TYPE_HS_CH
+    ret false
+  end
+  if not nzFragment answer state f ZW_TYPE_HS_SH
+    ret false
+  end
+  if not same cell answer
+    ret false
+  end
+  put f 200 9
+  if nzFragment answer state f ZW_TYPE_HS_SH
+    ret false
+  end
+  put f 1 1
+  copyTo f 34 part cell 700 700
+  ret not nzFragment answer state f ZW_TYPE_HS_SH
+end
+
+fn main to int
+  if not zxTestFrames
+    ret 25
+  end
+  r = zxTestHandshake gt argcnt 1
+  if ne r 0
+    ret r
+  end
+  r = zxTestHops
+  if ne r 0
+    ret r
+  end
+  say zxPass
+  ret 0
+end

@@ -1,0 +1,343 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Each hop knows only the two configured, enrolled neighbors. Every
+note received endpoint and forwarded destination must agree with its pin.
+text nzCells "fixed cells received="
+text nzOut "fixed cells forwarded="
+text nzBack "fixed cells reversed="
+text nzHelloLog "hybrid hello received\n"
+text nzVerified "hybrid hello verified\n"
+fn nzRelayStep chan view uchar 448 cell view uchar 1400 src ulong to bool
+  dst = leRead chan 248 8
+  off = NZ_REMOTE_ID
+  if eq src dst
+    dst = leRead chan 296 8
+    off = ulong 256
+  else
+    if ne src leRead chan 296 8
+      ret false
+    end
+  end
+  if ne nzPeel chan cell ZO_KIND_FWD
+    ret false
+  end
+  for i ulong 32
+    if ne get chan add off i get zo_peel_next_nid i
+      ret false
+    end
+  end
+  nextCell = new uchar 1400 0
+  for i ulong 1400
+    put nextCell i get zo_peel_cell i
+  end
+  ret udpSend ncFd chan dst nextCell
+end
+
+note Each configured neighbor opens its own UDP path with a separate
+note signed Telepathy probe. Probes cannot carry data or elicit forwarding.
+fn nzReach chan view uchar 448 dst ulong to bool
+  probe = new uchar 96 0
+  if not ncDiscovery chan false probe
+    ret false
+  end
+  ret udpSend ncFd chan dst probe
+end
+
+fn nzRelayLoop chan view uchar 448 name view uchar * idle ulong to int
+  if not nzReach chan leRead chan 248 8
+    ret 75
+  end
+  if not nzReach chan leRead chan 296 8
+    ret 75
+  end
+  src = new ulong 1 0
+  cell = new uchar 1400 0
+  until = add netNow idle
+  received = ulong 0
+  sent = ulong 0
+  replies = ulong 0
+  ok = sendAllBytes 2 nzReady
+  for i ulong 1000000
+    if ge netNow until
+      nrLog nzCells received
+      nrLog nzOut sent
+      nrLog nzBack replies
+      ret 0
+    end
+    n = udpRead ncFd chan src cell 80
+    if not ncCurrent chan name
+      ret 65
+    end
+    if eq n -1
+      ret 75
+    end
+    if eq n 1400
+      received = add received 1
+      if nzRelayStep chan cell get src 0
+        if eq get src 0 leRead chan 248 8
+          sent = add sent 1
+        else
+          replies = add replies 1
+        end
+        until = add netNow idle
+      end
+    end
+  end
+  ret 75
+end
+
+fn nzSameGrant p view uchar 136 chan view uchar 448 to bool
+  ret same part p 96 40 part chan 96 40
+end
+
+fn nzStartRelay name view uchar * local ulong left ulong right ulong idle ulong to int
+  a = new uchar 32 0
+  b = new uchar 32 0
+  if or not optKey 5 a not optKey 7 b
+    ret 64
+  end
+  if same a b
+    ret 65
+  end
+  p = new uchar 136 0
+  r = ntProfile name b p true true
+  if ne r 0
+    ret r
+  end
+  chan = new uchar 448 0
+  put chan NC_ROUTE NZ_ROUTE
+  r = ncInit chan name a true local
+  if ne r 0
+    ntWipe p
+    ret r
+  end
+  if not nzSameGrant p chan
+    ntWipe p
+    ncEnd chan
+    ret 65
+  end
+  ntWipe p
+  if not nzIdentity chan
+    ncEnd chan
+    ret 61
+  end
+  id = new uchar 32 0
+  hashBytes b id
+  copyTo chan 256 id
+  leWrite chan 248 8 left
+  leWrite chan 296 8 right
+  r = nzRelayLoop chan name mul idle 1000
+  ncEnd chan
+  ret r
+end
+
+fn nzRelay name view uchar * to int
+  if ne argcnt 9
+    ret 64
+  end
+  local = netOption 3
+  left = netOption 4
+  right = netOption 6
+  idle = optNum 8 3600
+  if or eq idle 0 gt idle 3600
+    ret 64
+  end
+  if or eq left right or eq left local eq local right
+    ret 64
+  end
+  if or not netPeer left or not netPeer right not netPeer local
+    ret 64
+  end
+  ret nzStartRelay name local left right idle
+end
+
+note Retransmit the identical signed hello on duplicate fragments. No
+note second handshake or sequence reset can enter this session.
+fn nzAccept chan edit uchar 448 name view uchar * ch view uchar 1400 sh view uchar 1400 pair edit uchar 177 to int
+  if not nzSendHello chan sh
+    ret 75
+  end
+  req = new uchar 88 0
+  ack = new uchar 89 0
+  buf = new uchar 734 0
+  duplicate = new uchar 1400 0
+  state = new uchar 33 0
+  until = add netNow 10000
+  for i ulong 256
+    if ge netNow until
+      break
+    end
+    n = nzRead chan buf 80
+    if not ncCurrent chan name
+      ret 65
+    end
+    if eq n 734
+      if nzFragment duplicate state buf ZW_TYPE_HS_CH
+        if same duplicate ch
+          ok = nzSendHello chan sh
+        end
+      end
+    end
+    if eq n 88
+      copyTo req 0 part buf 0 88
+      if ncAcknowledge chan req ack
+        copyTo pair 0 req
+        copyTo pair 88 ack
+        if ncSend chan ack
+          ret 0
+        end
+        ret 75
+      end
+    end
+  end
+  ret 75
+end
+
+fn nzServeHello chan edit uchar 448 name view uchar * pair edit uchar 177 to int
+  frag = new uchar 734 0
+  state = new uchar 33 0
+  ch = new uchar 1400 0
+  sh = new uchar 1400 0
+  until = add netNow 60000
+  for i ulong 2048
+    if ge netNow until
+      break
+    end
+    n = nzRead chan frag 80
+    if not ncCurrent chan name
+      ret 65
+    end
+    if ne n 734
+      continue
+    end
+    if not nzFragment ch state frag ZW_TYPE_HS_CH
+      continue
+    end
+    if not nzHelloFrom chan ch
+      continue
+    end
+    ok = sendAllBytes 2 nzHelloLog
+    if ne zh_server_handle_ch ch sh 0
+      continue
+    end
+    ok = sendAllBytes 2 nzVerified
+    nzInstall chan
+    ret nzAccept chan name ch sh pair
+  end
+  ret 75
+end
+
+fn nzWork chan edit uchar 448 name view uchar * to int
+  if not nzReach chan leRead chan NC_DEST 8
+    ret 75
+  end
+  weights = new uchar 2720 0
+  pair = new uchar 177 0
+  r = tinyLoad smallBuiltin 2 3 weights
+  if ne r 0
+    ret r
+  end
+  nrLog nrReady get tileInfo 0
+  r = nzServeHello chan name pair
+  if ne r 0
+    ret r
+  end
+  ok = sendAllBytes 2 nzBound
+  ret nrWorker chan name pair weights
+end
+
+fn nzRequest chan edit uchar 448 name view uchar * to int
+  put nrTimings 0 nrNow
+  spare = new uchar 448 0
+  sid = new uchar 16 0
+  steps = optNum 9 64
+  tok = optNum 10 31
+  if or eq steps 0 or gt steps 64 gt tok 31
+    ret 64
+  end
+  if not entropy sid
+    ret 73
+  end
+  r = nzDial chan
+  if ne r 0
+    ret r
+  end
+  if not ncCurrent chan name
+    ret 65
+  end
+  r = ncOpen chan sid
+  if ne r 0
+    ret r
+  end
+  ok = sendAllBytes 2 nzBound
+  nrLog nrMatched ulong get chan 244
+  r = nrGenerate chan spare name steps tok
+  nrSendStop chan
+  ret r
+end
+
+fn nzRun name view uchar * to int
+  if optIs 1 nzCardCmd
+    if ne argcnt 3
+      ret 64
+    end
+    ret nzCard name
+  end
+  if optIs 1 nzRelayCmd
+    ret nzRelay name
+  end
+  server = optIs 1 nzWorkerCmd
+  if or and server ne argcnt 9 and not server ne argcnt 11
+    ret 64
+  end
+  local = netOption 4
+  first = netOption 5
+  if or not netPeer local or eq local first not netPeer first
+    ret 64
+  end
+  peer = new uchar 32 0
+  if not optKey 3 peer
+    ret 64
+  end
+  if not tileLocal
+    ret 69
+  end
+  chan = new uchar 448 0
+  put chan NC_ROUTE NZ_ROUTE
+  r = ncInit chan name peer server local
+  if ne r 0
+    ret r
+  end
+  leWrite chan NC_DEST 8 first
+  if not nzIdentity chan
+    ncEnd chan
+    ret 61
+  end
+  if not nzRoute chan name
+    ncEnd chan
+    ret 65
+  end
+  if server
+    r = nzWork chan name
+  else
+    r = nzRequest chan name
+  end
+  ncEnd chan
+  ret r
+end
+
+fn nzCli to int
+  if lt argcnt 3
+    ret 64
+  end
+  name = new uchar 4096 0
+  n = argread 2 name 0 4096
+  if or lt n 1 ge n 4096
+    ret 64
+  end
+  r = nzRun part name 0 ulong n
+  nzWipe
+  if eq r 64
+    ok = sendAllBytes 2 nzHelp
+  end
+  ret r
+end

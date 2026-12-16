@@ -1,0 +1,94 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text obBrokerOK "One reachable pair, wrong-address replay refused, retired ticket refused\n"
+fn obFixture r edit uchar 240 to void
+  seed = new uchar 32 0
+  pub = new uchar 32 0
+  for i ulong 3
+    put seed 0 uchar add i 1
+    if eq i 0
+      copyTo r 0 seed
+    end
+    ues_pubkey seed pub
+    copyTo r add 32 mul i 32 pub
+  end
+  put r 128 201
+end
+fn obEnroll r edit uchar 240 role ulong ip ulong to bool
+  b = new uchar 224 0
+  s = new uchar 32 0
+  put s 0 uchar add role 2
+  obHeader b role 1 192
+  put b 32 uchar add role 44
+  copyTo b OB_KEYS part r 32 96
+  if not obSign b 1 s
+    ret false
+  end
+  if not obAnswer r b ip
+    ret false
+  end
+  if or ne obKind b 2 not obVerify b part r 32 96
+    ret false
+  end
+  if ne leRead b OB_ECHO 8 ip
+    ret false
+  end
+  if not obSign b 3 s
+    ret false
+  end
+  bad = new uchar 224 0
+  copyTo bad 0 b
+  if obAnswer r bad add ip 1
+    ret false
+  end
+  if ne leRead r obSide role 8 0
+    ret false
+  end
+  ok = obAnswer r b ip
+  if ne leRead r obSide role 8 ip
+    ret false
+  end
+  if eq role 0
+    ret not ok
+  end
+  if or not ok ne obKind b 4
+    ret false
+  end
+  if ne leRead b OB_OTHER 8 leRead r 144 8
+    ret false
+  end
+  ret obVerify b part r 32 96
+end
+fn main to int
+  r = new uchar 240 0
+  obFixture r
+  a = add loopIP 14441
+  b = add loopIP 14552
+  if not obEnroll r 0 a
+    ret 1
+  end
+  t = new uchar 236 0
+  ntHeader t 16 1 220
+  m = new uchar 1440 0
+  n = obWrap m t 0 part r 128 16
+  if ne obForward r part m 0 n a 0
+    ret 2
+  end
+  if not obEnroll r 1 b
+    ret 3
+  end
+  if ne obForward r part m 0 n a b
+    ret 4
+  end
+  if ne obForward r part m 0 n b 0
+    ret 5
+  end
+  put r 128 202
+  if ne obForward r part m 0 n a 0
+    ret 6
+  end
+  if gt argcnt 1
+    ret 61
+  end
+  say obBrokerOK
+  ret 0
+end

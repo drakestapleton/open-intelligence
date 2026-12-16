@@ -1,0 +1,304 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note A private circuit is a pair of fixed paths. One circuit per process.
+note The worker and the coordinator carry session keys. The two relays
+note peel one layer apiece and can only forward to the other pinned neighbor.
+const NZ_ROUTE uchar 3
+const NZ_STATIC ulong 336
+const NZ_LOCAL_ID ulong 368
+const NZ_REMOTE_ID ulong 400
+text nzCardDomain "OI-OMZ1-CARD-1"
+text nzTraffic "OI-OMZ1-OMTN01-TRAFFIC-1"
+text nzCardCmd "onion-card"
+text nzRelayCmd "onion-hop"
+text nzWorkerCmd "onion-worker"
+text nzClientCmd "onion"
+text nzReady "private hop ready\n"
+text nzBound "OMZ1 hybrid channel ready\n"
+text nzHelp "  onion-card PROFILE\n  onion-hop PROFILE BIND LEFT_EP LEFT_KEY RIGHT_EP RIGHT_KEY IDLE_SECONDS\n  onion-worker PROFILE PEER_KEY BIND FIRST_EP FIRST_CARD SECOND_CARD PEER_CARD\n  onion PROFILE PEER_KEY BIND FIRST_EP FIRST_CARD SECOND_CARD PEER_CARD STEPS TOKEN\n"
+fn nzCommands to bool
+  ret or optIs 1 nzCardCmd or optIs 1 nzRelayCmd or optIs 1 nzClientCmd optIs 1 nzWorkerCmd
+end
+
+fn nzWipe to void
+  zh_wipe_session
+  zo_wipe_build
+  for i ulong 32
+    put zh_ed_seed i 0
+  end
+  for i ulong 1024
+    put zo_peel_msg i 0
+  end
+  put zo_peel_kind 0 0
+  put zo_peel_mlen 0 0
+end
+
+fn nzCard name view uchar * to int
+  seed = new uchar 32 0
+  card = new uchar 128 0
+  sig = new uchar 64 0
+  line = new uchar 257 0
+  if ne loadSlot name 0 seed 32
+    ret 61
+  end
+  if ne zh_init_identity seed 0
+    ntWipe seed
+    ret 61
+  end
+  for i ulong 32
+    put card i get zh_ed_pk i
+    put card add 32 i get zh_x_pk i
+  end
+  good = ntSign seed nzCardDomain part card 0 64 sig
+  ntWipe seed
+  if not good
+    ret 61
+  end
+  copyTo card 64 sig
+  hexWrite line 0 card
+  put line 256 10
+  say line
+  ret 0
+end
+
+fn nzCheckCard card view uchar 128 to bool
+  ret ntVerify part card 0 32 nzCardDomain part card 0 64 part card 64 64
+end
+
+fn nzHopKey card view uchar 128 h ulong to bool
+  if not nzCheckCard card
+    ret false
+  end
+  id = new uchar 32 0
+  hashBytes part card 0 32 id
+  for k ulong h bound 3
+    d = uchar 0
+    for i ulong 32
+      d = or d xor get id i get zo_hop_nid add mul k 32 i
+    end
+    if eq d 0
+      ret false
+    end
+  end
+  for i ulong 32
+    put zo_hop_nid add mul h 32 i get id i
+    put zo_hop_xpk add mul h 32 i get card add 32 i
+  end
+  ret true
+end
+
+fn nzIdentity chan edit uchar 448 to bool
+  if ne zh_init_identity part chan 0 32 0
+    ret false
+  end
+  id = new uchar 32 0
+  hashBytes part chan 64 32 id
+  copyTo chan NZ_REMOTE_ID id
+  for i ulong 32
+    put chan add NZ_STATIC i get zh_x_sk i
+    put chan add NZ_LOCAL_ID i get zh_nid i
+  end
+  zo_replay_reset
+  ret true
+end
+
+fn nzRoute chan view uchar 448 name view uchar * to bool
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  key = new uchar 32 0
+  raw = new uchar 257 0
+  card = new uchar 128 0
+  copyTo key 0 part chan 32 32
+  r = pmLoad name key m ix
+  if or lt r 0 ne r long leRead chan 128 8
+    ret false
+  end
+  for h ulong 3
+    if ne argread add 6 h raw 0 257 256
+      ret false
+    end
+    if not hexRead part raw 0 256 card
+      ret false
+    end
+    copyTo key 0 part card 0 32
+    if or same key part chan 32 32 not pmActive m ix key
+      ret false
+    end
+    if ne eq h 2 same key part chan 64 32
+      ret false
+    end
+    if lt h 2
+      if not ncSubset ncMemberGrant m ix key NC_HOP NC_HOP
+        ret false
+      end
+    end
+    if not nzHopKey card h
+      ret false
+    end
+  end
+  ret true
+end
+
+fn nzPeel chan view uchar 448 cell view uchar 1400 to ulong
+  sk = new uchar 32 0
+  id = new uchar 32 0
+  copyTo sk 0 part chan NZ_STATIC 32
+  copyTo id 0 part chan NZ_LOCAL_ID 32
+  r = zo_peel_hop cell sk id
+  ntWipe sk
+  if ne r 0
+    ret 0
+  end
+  ret get zo_peel_kind 0
+end
+
+fn nzSend chan view uchar 448 body view uchar * to bool
+  cell = new uchar 1400 0
+  if ne zo_build_3hop body len body cell 0
+    ret false
+  end
+  ret udpSend int leRead chan 240 4 leRead chan 248 8 cell
+end
+
+fn nzRead chan view uchar 448 body edit uchar * ms ulong to long
+  src = new ulong 1 0
+  cell = new uchar 1400 0
+  n = udpRead int leRead chan 240 4 src cell ms
+  if le n 0
+    ret n
+  end
+  if or ne n 1400 ne get src 0 leRead chan 248 8
+    ret -2
+  end
+  if ne nzPeel chan cell ZO_KIND_EXIT
+    ret -2
+  end
+  size = get zo_peel_mlen 0
+  if gt size len body
+    ret -2
+  end
+  for i ulong size bound 996
+    put body i get zo_peel_msg i
+    put zo_peel_msg i 0
+  end
+  ret long size
+end
+
+note A pair of fragments carries a signed 1400-byte handshake. A digest
+note groups retransmissions. Authentication still requires the signature,
+note exact destination and enrolled sender, then the pool-bound OPEN.
+fn nzSendHello chan view uchar 448 hello view uchar 1400 to bool
+  frag = new uchar 734 0
+  digest = new uchar 32 0
+  hashBytes hello digest
+  put frag 0 get hello 5
+  copyTo frag 2 digest
+  for i ulong 2
+    put frag 1 uchar i
+    copyTo frag 34 part hello mul i 700 700
+    if not nzSend chan frag
+      ret false
+    end
+  end
+  ret true
+end
+
+fn nzFragment hello edit uchar 1400 state edit uchar 33 frag view uchar 734 kind ulong to bool
+  if or ne get frag 0 uchar kind gt get frag 1 1
+    ret false
+  end
+  j = ulong get frag 1
+  if not same part state 1 32 part frag 2 32
+    copyTo state 1 part frag 2 32
+    put state 0 0
+  end
+  copyTo hello mul j 700 part frag 34 700
+  put state 0 or get state 0 uchar shl 1 j
+  if ne get state 0 3
+    ret false
+  end
+  put state 0 0
+  digest = new uchar 32 0
+  hashBytes hello digest
+  if not same digest part state 1 32
+    ret false
+  end
+  ret and ne zw_cell_valid hello 0 eq get hello 5 uchar kind
+end
+
+fn nzHelloFrom chan view uchar 448 hello view uchar 1400 to bool
+  offset = ulong 1288
+  if eq get hello 5 uchar ZW_TYPE_HS_SH
+    offset = ulong 1192
+  end
+  if not same part hello offset 32 part chan 64 32
+    ret false
+  end
+  if not same part hello 8 32 part chan NZ_LOCAL_ID 32
+    ret false
+  end
+  ret same part hello 40 32 part chan NZ_REMOTE_ID 32
+end
+
+fn nzInstall chan edit uchar 448 to void
+  key = new uchar 32 0
+  traffic = new uchar 44 0
+  for i ulong 32
+    put key i get zh_key_c2s i
+  end
+  hkdf256_expand key nzTraffic traffic
+  copyTo chan 136 traffic
+  for i ulong 32
+    put key i get zh_key_s2c i
+  end
+  hkdf256_expand key nzTraffic traffic
+  copyTo chan 180 traffic
+  ntWipe key
+  ntWipe traffic
+  zh_wipe_session
+end
+
+fn nzDial chan edit uchar 448 to int
+  ch = new uchar 1400 0
+  sh = new uchar 1400 0
+  frag = new uchar 734 0
+  state = new uchar 33 0
+  remote = new uchar 32 0
+  copyTo remote 0 part chan NZ_REMOTE_ID 32
+  if ne zh_client_build_ch remote ch 0
+    ret 61
+  end
+  retry = ulong 0
+  until = add netNow 10000
+  for i ulong 128
+    now = netNow
+    if ge now until
+      break
+    end
+    if ge now retry
+      if not nzSendHello chan ch
+        ret 75
+      end
+      now = netNow
+      if ge now until
+        break
+      end
+      retry = add now 3500
+    end
+    if gt retry until
+      retry = until
+    end
+    if eq nzRead chan frag sub retry now 734
+      if nzFragment sh state frag ZW_TYPE_HS_SH
+        if not nzHelloFrom chan sh
+          continue
+        end
+        if ne zh_client_handle_sh sh remote 0
+          ret 61
+        end
+        nzInstall chan
+        ret 0
+      end
+    end
+  end
+  ret 75
+end

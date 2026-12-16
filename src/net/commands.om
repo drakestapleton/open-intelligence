@@ -1,0 +1,223 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text nrServeCmd "worker"
+text nrMeshCmd "mesh"
+text nrSlowCmd "mesh-paced"
+text nrProbeCmd "discover"
+text nrWireCmd "tunnel"
+text nrWanCmd "wan"
+text nrBindCmd "--bind"
+text nrHelp "  worker PROFILE CLIENT_KEY BIND_IP:PORT [CLIENT_IP:PORT | --via BROKER_KEY BROKER_IP:PORT]\n  discover PROFILE WORKER_KEY IP:PORT\n  auto PROFILE WORKER_KEY IP:PORT STEPS TOKEN [--bind IP:PORT]\n  mesh PROFILE WORKER_KEY IP:PORT STEPS TOKEN [STANDBY_KEY IP:PORT] [--bind IP:PORT]\n  tunnel PROFILE WORKER_KEY IP:PORT STEPS TOKEN [STANDBY_KEY IP:PORT] [--bind IP:PORT]\n  broker PROFILE CLIENT_KEY WORKER_KEY BIND_IP:PORT [--relay-only] [--capture]\n  wan PROFILE WORKER_KEY BROKER_IP:PORT STEPS TOKEN [STANDBY_KEY IP:PORT] --via BROKER_KEY BIND_IP:PORT\n"
+fn nrCommands to bool
+  if optIs 1 nrAutoCmd
+    ret true
+  end
+  if or optIs 1 nrWanCmd optIs 1 obBrokerCmd
+    ret true
+  end
+  if or optIs 1 nrMeshCmd optIs 1 nrSlowCmd
+    ret true
+  end
+  ret or optIs 1 nrServeCmd or optIs 1 nrProbeCmd optIs 1 nrWireCmd
+end
+
+note The same socket contacts the broker and punches the direct path.
+note Fallback only changes the route to the same authenticated member.
+fn nrIntroduced chan edit uchar 448 dest ulong to int
+  key = new uchar 32 0
+  if not optKey sub ulong argcnt 2 key
+    ret 64
+  end
+  rc = obJoin chan key dest 0
+  if ne rc 0
+    ret rc
+  end
+  if eq get chan NC_ROUTE 2
+    put chan NC_ROUTE 0
+    r = ncDiscover chan
+    if eq r 0
+      ok = sendAllBytes 2 obDirectLog
+      ret 0
+    end
+    if ne r 75
+      ret r
+    end
+    put chan NC_ROUTE 1
+  end
+  ok = sendAllBytes 2 obRelayLog
+  ret 0
+end
+
+fn nrConnect chan edit uchar 448 dest ulong idx ulong to int
+  if and eq idx 3 optIs 1 nrWanCmd
+    ret nrIntroduced chan dest
+  end
+  leWrite chan NC_DEST 8 dest
+  if optIs 1 nrWireCmd
+    ret 0
+  end
+  start = netNow
+  rc = ncDiscover chan
+  if eq rc 0
+    nrLog nrDelay sub netNow start
+  end
+  ret rc
+end
+
+fn nrDial chan edit uchar 448 name view uchar * idx ulong sid view uchar 16 to int
+  peer = new uchar 32 0
+  dest = netOption add idx 1
+  if or not netPeer dest not optKey idx peer
+    ret 64
+  end
+  local = ulong 0
+  if and eq idx 3 or optIs sub ulong argcnt 2 nrBindCmd optIs 1 nrWanCmd
+    local = netOption sub ulong argcnt 1
+    if not netPeer local
+      ret 64
+    end
+  end
+  rc = ncInit chan name peer false local
+  if ne rc 0
+    ret rc
+  end
+  put chan 246 1
+  rc = nrConnect chan dest idx
+  if or ne rc 0 optIs 1 nrProbeCmd
+    ret rc
+  end
+  rc = ncClientHello chan
+  if ne rc 0
+    ret rc
+  end
+  if not ncCurrent chan name
+    ret 65
+  end
+  rc = ncOpen chan sid
+  if eq rc 0
+    nrLog nrMatched ulong get chan 244
+  end
+  ret rc
+end
+
+fn nrStop chan edit uchar 448 to void
+  if ne get chan 246 0
+    nrSendStop chan
+    ncEnd chan
+  end
+end
+
+fn nrClients name view uchar * to int
+  put nrTimings 0 nrNow
+  primary = new uchar 448 0
+  standby = new uchar 448 0
+  sid = new uchar 16 0
+  if not entropy sid
+    ret 73
+  end
+  nargs = ulong argcnt
+  if optIs 1 nrWanCmd
+    if not optIs sub nargs 3 obVia
+      ret 64
+    end
+    nargs = sub nargs 3
+  else
+    if optIs sub nargs 2 nrBindCmd
+      nargs = sub nargs 2
+    end
+  end
+  if optIs 1 nrProbeCmd
+    if ne nargs 5
+      ret 64
+    end
+    r = nrDial primary name 3 sid
+    nrStop primary
+    ret r
+  end
+  if and ne nargs 7 ne nargs 9
+    ret 64
+  end
+  if and optIs 1 nrAutoCmd ne nargs 7
+    ret 64
+  end
+  steps = optNum 5 64
+  tok = optNum 6 31
+  if or eq steps 0 or gt steps 64 gt tok 31
+    ret 64
+  end
+  rc = nrDial primary name 3 sid
+  if and eq rc 0 eq nargs 9
+    rc = nrDial standby name 7 sid
+    if eq rc 0
+      if same part primary 64 32 part standby 64 32
+        rc = 65
+      end
+    end
+  end
+  if eq rc 0
+    if optIs 1 nrSlowCmd
+      put nrCounters 3 1
+    end
+    rc = nrGenerate primary standby name steps tok
+  end
+  nrStop primary
+  nrStop standby
+  ret rc
+end
+
+fn nrListen name view uchar * to int
+  chan = new uchar 448 0
+  peer = new uchar 32 0
+  key = new uchar 32 0
+  if and ne argcnt 5 and ne argcnt 6 ne argcnt 8
+    ret 64
+  end
+  ep = netOption 4
+  if or not netPeer ep not optKey 3 peer
+    ret 64
+  end
+  if eq argcnt 6
+    peerEp = netOption 5
+    if not netPeer peerEp
+      ret 64
+    end
+    leWrite chan NC_DEST 8 peerEp
+  end
+  rc = ncInit chan name peer true ep
+  if ne rc 0
+    ret rc
+  end
+  if eq argcnt 8
+    if or not optIs 5 obVia not optKey 6 key
+      ncEnd chan
+      ret 64
+    end
+    ok = sendAllBytes 2 ncSent
+    rc = obJoin chan key netOption 7 1
+  end
+  if eq rc 0
+    rc = nrServe chan name
+  end
+  ncEnd chan
+  ret rc
+end
+
+fn nrCli to int
+  if lt argcnt 5
+    ret 64
+  end
+  buf = new uchar 4096 0
+  k = argread 2 buf 0 len buf
+  if or le k 0 ge k 4096
+    ret 64
+  end
+  if optIs 1 obBrokerCmd
+    ret obRun part buf 0 ulong k
+  end
+  if not tileLocal
+    ret 69
+  end
+  if optIs 1 nrServeCmd
+    ret nrListen part buf 0 ulong k
+  end
+  ret nrClients part buf 0 ulong k
+end

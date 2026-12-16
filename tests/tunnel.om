@@ -1,0 +1,125 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text ntKAT "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a"
+text ntExpected "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"
+text ntVerdict "OMTN01 mutual authentication, X25519 vector, transcript, direction, tag, sequence and length passed\n"
+fn ntFixture client edit uchar 136 server edit uchar 136 to void
+  a = new uchar 32 0
+  b = new uchar 32 0
+  put a 0 7
+  put b 0 27
+  copyTo client 0 a
+  copyTo server 0 b
+  pk = new uchar 32 0
+  ues_pubkey a pk
+  copyTo client 32 pk
+  ues_pubkey b pk
+  copyTo server 32 pk
+  copyTo server 64 part client 32 32
+  copyTo client 64 part server 32 32
+end
+fn ntRecords tx view uchar 88 rx view uchar 88 to int
+  plain = new uchar 196 0
+  record = new uchar 236 0
+  answer = new uchar 196 0
+  for i ulong 196
+    put plain i uchar i
+  end
+  if ne ntSeal part tx 0 44 3 4 plain record 236
+    ret 1
+  end
+  if ne ntOpen part rx 0 44 3 4 record answer 0
+    ret 2
+  end
+  if not same plain answer
+    ret 3
+  end
+  if ne ntOpen part rx 44 44 3 4 record answer 61
+    ret 4
+  end
+  if ne ntOpen part rx 0 44 4 4 record answer 77
+    ret 5
+  end
+  if ne ntOpen part rx 0 44 3 4 part record 0 235 answer 61
+    ret 6
+  end
+  if ne ntOpen part rx 0 44 3 3 record answer 61
+    ret 7
+  end
+  if ne ntSeal part tx 0 44 4294967295 4 plain record 0
+    ret 8
+  end
+  for j ulong 236
+    put record j xor get record j 1
+    r = ntOpen part rx 0 44 3 4 record answer
+    if eq r 0
+      ret 9
+    end
+    put record j xor get record j 1
+  end
+  ret 0
+end
+fn main to int
+  u = new uchar 32 0
+  resultX = new uchar 32 0
+  v = new uchar 32 0
+  z = new uchar 32 0
+  if not hexRead ntKAT u
+    ret 10
+  end
+  if not hexRead ntExpected v
+    ret 11
+  end
+  if ne x25519_base u resultX 1
+    ret 12
+  end
+  if not same v resultX
+    ret 13
+  end
+  if ne x25519_scalarmult u z resultX 0
+    ret 14
+  end
+  a = new uchar 136 0
+  b = new uchar 136 0
+  ntFixture a b
+  c = new uchar 160 0
+  s = new uchar 160 0
+  ep = new uchar 32 0
+  k1 = new uchar 88 0
+  k2 = new uchar 88 0
+  if not ntHello a ep c
+    ret 15
+  end
+  if gt argcnt 1
+    put c 98 xor get c 98 1
+    if not ntAccept b c s k2
+      ret 61
+    end
+    ret 16
+  end
+  if not ntAccept b c s k2
+    ret 17
+  end
+  put s 80 xor get s 80 1
+  if ntFinish a ep c s k1
+    ret 18
+  end
+  put s 80 xor get s 80 1
+  if not ntFinish a ep c s k1
+    ret 19
+  end
+  if or not same k1 k2 not same ep z
+    ret 20
+  end
+  x = ntRecords k1 k2
+  if ne x 0
+    ret x
+  end
+  if not ntAccept b c s k2
+    ret 21
+  end
+  if same k1 k2
+    ret 22
+  end
+  say ntVerdict
+  ret 0
+end

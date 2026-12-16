@@ -1,0 +1,88 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note A detached witness for a Bazinga side store. No roster, public keys,
+note addresses, inputs or work units. The local OMPL chain is authoritative.
+text sealName "pool-seal"
+text sealVerify "verify-seal"
+text sealDomain "Open Intelligence OMPL01 checkpoint v1"
+text sealHelp "  pool-seal PROFILE > checkpoint\n  verify-seal PROFILE < checkpoint\n"
+text sealVerified "Owner checkpoint matches the current signed manifest.\n"
+
+fn sealBody m view uchar 65536 ix view ulong 8 outbuf edit uchar 104 to void
+  digest = new uchar 32 0
+  hashBytes part m 0 add get ix 7 96 digest
+  leWrite outbuf 0 8 get ix 0
+  copyTo outbuf 8 digest
+end
+
+fn sealCurrent name view uchar * slot ulong to bool
+  scratch = new uchar 1 0
+  ret eq loadSlot name slot scratch -2
+end
+
+fn sealRead name view uchar * slot ulong owner view uchar * expected view uchar 104 to int
+  witness = new uchar 104 0
+  if ne readToEnd 0 witness 104
+    ret 61
+  end
+  if not ntVerify owner sealDomain part witness 0 40 part witness 40 64
+    ret 61
+  end
+  if not same part expected 0 40 part witness 0 40
+    ret 74
+  end
+  if not sealCurrent name slot
+    ret 74
+  end
+  say sealVerified
+  ret 0
+end
+
+fn sealRun name view uchar * seed view uchar 32 to int
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  me = new uchar 32 0
+  ues_pubkey seed me
+  slot = pmLoad name me m ix
+  if lt slot 0
+    ret int neg slot
+  end
+  if not pmActive m ix me
+    ret 65
+  end
+  body = new uchar 104 0
+  sealBody m ix body
+  if optIs 1 sealVerify
+    ret sealRead name ulong slot part m 14 32 body
+  end
+  if not same me part m 14 32
+    ret 65
+  end
+  sig = new uchar 64 0
+  if not ntSign seed sealDomain part body 0 40 sig
+    ret 61
+  end
+  if not sealCurrent name ulong slot
+    ret 74
+  end
+  copyTo body 40 sig
+  say body
+  ret 0
+end
+
+fn sealCli to int
+  name = new uchar 4096 0
+  seed = new uchar 32 0
+  if ne argcnt 3
+    ret 64
+  end
+  n = argread 2 name 0 4096
+  if or lt n 1 ge n 4096
+    ret 64
+  end
+  if ne loadSlot part name 0 ulong n 0 seed 32
+    ret 66
+  end
+  r = sealRun part name 0 ulong n seed
+  ntWipe seed
+  ret r
+end
