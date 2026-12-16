@@ -1,0 +1,59 @@
+#!/bin/sh
+# Offline package checks only. Real devices are absent in the private
+# namespaces used for the two refusal controls. Never acquire a GPU here.
+set -eu
+cd "$(dirname "$0")/.."
+arch=${1:?a64linux or x86linux}
+case "$arch" in
+  a64linux|x86linux) ;;
+  *) exit 64 ;;
+esac
+base=${OUT_DIR:-build/$arch}
+static="$base/open-intelligence"
+test -x "$static"
+if readelf -d "$static" | grep -q '(NEEDED)'; then exit 61; fi
+case "$arch" in
+  a64linux) modes="gb10 opencl" ;;
+  x86linux) modes=opencl ;;
+esac
+for mode in $modes; do
+  out="$base-$mode"
+  OUT_DIR="$out" OI_DRIVER="$mode" scripts/build.sh "$arch"
+  bin="$out/open-intelligence"
+  readelf -d "$bin" >"$out/dynamic.txt"
+  case "$mode" in
+    opencl)
+      test "$(grep -c '(NEEDED)' "$out/dynamic.txt")" = 1
+      grep -F 'Shared library: [libOpenCL.so.1]' "$out/dynamic.txt"
+      profiles='amd-rdna4 intel-xe2-spv' ;;
+    gb10)
+      if grep -q '(NEEDED)' "$out/dynamic.txt"; then exit 61; fi
+      profiles=sm121 ;;
+  esac
+  echo "PASS package $arch $mode, no physical launch"
+  if [ "$arch" = x86linux ]; then continue; fi
+  if ! command -v bwrap >/dev/null; then
+    echo "NOT_RUN isolated driver controls require bubblewrap"
+    continue
+  fi
+  if [ "$mode" = opencl ] && [ ! -e /usr/lib/aarch64-linux-gnu/libOpenCL.so.1 ]; then
+    echo "NOT_RUN no host OpenCL ICD loader"
+    continue
+  fi
+  d=$(mktemp -d "$out/isolated.XXXXXXXX")
+  mkdir "$d/empty"
+  isolated() {
+    timeout -k 4 14 bwrap --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/bin /bin \
+      --dev /dev --proc /proc --ro-bind "$PWD/$d/empty" /empty --setenv OCL_ICD_VENDORS /empty \
+      --ro-bind "$PWD/$bin" /oi --unshare-net -- /oi "$@"
+  }
+  isolated logits builtin 12 3 --reference >"$d/base"
+  test "$(shasum -a 256 "$d/base" |cut -d' ' -f1)" = bfd961a2ebd96b7f8a1a73336b1fadd50886ed08d08b0d63eb73ee89f2a6a631
+  for chip in $profiles;do
+    rc=0
+    isolated logits builtin 1 3 --device "$chip" >"$d/$chip.out" 2>"$d/$chip.err" || rc=$?
+    test "$rc" = 69 && test ! -s "$d/$chip.out" || exit 61
+    grep -q 'Requested GPU profile unavailable' "$d/$chip.err"
+    echo "PASS no device $chip rc=69"
+  done
+done

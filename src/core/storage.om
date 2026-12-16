@@ -19,6 +19,9 @@ text youRevoked "local=revoked\n"
 
 fn optIs index ulong word view uchar * to bool
   buf = new uchar 128 0
+  if or ge index ulong argcnt gt len word len buf
+    ret false
+  end
   n = argread index buf 0 len buf
   if ne n long len word
     ret false
@@ -28,6 +31,9 @@ end
 
 fn optKey i ulong pk edit uchar 32 to bool
   buf = new uchar 64 0
+  if ge i ulong argcnt
+    ret false
+  end
   if ne argread i buf 0 len buf 64
     ret false
   end
@@ -58,6 +64,9 @@ end
 
 fn optNum i ulong limit ulong to ulong
   b = new uchar 20 0
+  if ge i ulong argcnt
+    ret 18446744073709551615
+  end
   n = argread i b 0 len b
   if le n 0
     ret 18446744073709551615

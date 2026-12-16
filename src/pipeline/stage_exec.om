@@ -1,0 +1,275 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note One causal 4-layer test stream per worker. Each layer owns two KV
+note heads. Store by absolute layer and token so a parked range can replay.
+global tinyK f32 4096
+global tinyV f32 4096
+global tinyClock ulong 4
+global tinyWork ulong 3
+
+fn tinyReset to void
+  for i ulong 4
+    put tinyClock i 0
+  end
+  for j ulong 3
+    put tinyWork j 0
+  end
+end
+
+fn tinyEmbed token ulong x edit f32 16 to void
+  s = tinyStep add 0x526f5045 uint token
+  for i ulong 16
+    s = tinyStep s
+    put x i mul sub f32 and s 255 127.5f32 0.0078125f32
+  end
+end
+
+fn tinyNorm x view f32 16 w view uchar * y edit f32 16 to void
+  sum = 0.0f32
+  for i ulong 16
+    sum = add sum mul get x i get x i
+  end
+  inv = div 1.0f32 fsqrt add mul sum 0.0625f32 0.00001f32
+  for j ulong 16
+    scale = 1.0f32
+    if ne len w 0
+      scale = tileFp8 get w j
+    end
+    put y j mul mul get x j inv scale
+  end
+end
+
+note Seven dual-expert matrices, ordered Q K V O gate up down. Compile-time
+note verified E2M1 tables and round-to-binary32 operations are used by the
+note reference lane. The two gates sum to 1 and depend on the actual input.
+fn tinyRef rows view uchar * x view f32 16 y edit f32 16 a f32 to void
+  b = sub 1.0f32 a
+  for i ulong 16
+    put y i tileRow part rows mul i 24 24 x a b
+  end
+end
+
+fn tinyProject w view uchar * m ulong x view f32 16 y edit f32 16 to void
+  if ne get tinyWork 2 0
+    ret
+  end
+  a = qdSigmoid get x m
+  if or eq get tileInfo 0 7 ne get tileReplay 0 0
+    tinyRef part w mul m 384 384 x y a
+  else
+    if not programRun part w mul m 384 384 x y a
+      put tinyWork 2 61
+      ret
+    end
+    put tinyWork 1 add get tinyWork 1 16
+  end
+  put tinyWork 0 add get tinyWork 0 16
+end
+
+fn tinyRope pos ulong x edit f32 16 to void
+  for head ulong 2
+    a = f64 pos
+    for k ulong 4
+      i = add mul head 8 k
+      j = add i 4
+      c = f32 pt_cos a
+      s = f32 pt_sin a
+      left = get x i
+      right = get x j
+      put x i sub mul c left mul s right
+      put x j add mul s left mul c right
+      a = div a 10.0f64
+    end
+  end
+end
+
+fn tinyCache layer ulong pos ulong keys view f32 16 values view f32 16 to void
+  addr = add mul layer 1024 mul pos 16
+  for d ulong 16
+    put tinyK add addr d get keys d
+    put tinyV add addr d get values d
+  end
+end
+
+fn tinyScore addr ulong first ulong q view f32 16 to f32
+  sum = 0.0f32
+  for j ulong 8
+    i = add first j
+    sum = add sum mul get q i get tinyK add addr i
+  end
+  ret mul sum 0.3535533905932738f32
+end
+
+fn tinySoftmax n ulong s edit f32 64 to void
+  hi = get s 0
+  for i ulong n bound 64
+    hi = fmax hi get s i
+  end
+  z = 0.0f32
+  for j ulong n bound 64
+    e = qdExp sub get s j hi
+    put s j e
+    z = add z e
+  end
+  for k ulong n bound 64
+    put s k div get s k z
+  end
+end
+
+fn tinyMix base ulong first ulong n ulong s view f32 64 outvec edit f32 16 to void
+  for k ulong 8
+    d = add first k
+    sum = 0.0f32
+    for i ulong n bound 64
+      addr = add add base mul i 16 d
+      sum = add sum mul get s i get tinyV addr
+    end
+    put outvec d sum
+  end
+end
+
+fn tinyAttend layer ulong pos ulong query view f32 16 y edit f32 16 to void
+  s = new f32 64 0.0f32
+  n = add pos 1
+  base = mul layer 1024
+  for h ulong 2
+    first = mul h 8
+    for i ulong n bound 64
+      put s i tinyScore add base mul i 16 first query
+    end
+    tinySoftmax n s
+    tinyMix base first n s y
+  end
+end
+
+fn tinyResidual x edit f32 16 r view f32 16 to void
+  for i ulong 16
+    put x i add get x i get r i
+  end
+end
+
+fn tinyAttn layer ulong pos ulong w view uchar * x edit f32 16 to void
+  norm = new f32 16 0.0f32
+  q = new f32 16 0.0f32
+  k = new f32 16 0.0f32
+  v = new f32 16 0.0f32
+  mixed = new f32 16 0.0f32
+  r = new f32 16 0.0f32
+  tinyNorm x part w 2688 16 norm
+  tinyProject w 0 norm q
+  tinyProject w 1 norm k
+  tinyProject w 2 norm v
+  if ne get tinyWork 2 0
+    ret
+  end
+  tinyRope pos q
+  tinyRope pos k
+  tinyCache layer pos k v
+  tinyAttend layer pos q mixed
+  tinyProject w 3 mixed r
+  if ne get tinyWork 2 0
+    ret
+  end
+  tinyResidual x r
+end
+
+fn tinyMlp w view uchar * x edit f32 16 to void
+  norm = new f32 16 0.0f32
+  gate = new f32 16 0.0f32
+  up = new f32 16 0.0f32
+  down = new f32 16 0.0f32
+  tinyNorm x part w 2704 16 norm
+  tinyProject w 4 norm gate
+  tinyProject w 5 norm up
+  if ne get tinyWork 2 0
+    ret
+  end
+  for i ulong 16
+    put up i mul qdSilu get gate i get up i
+  end
+  tinyProject w 6 up down
+  if ne get tinyWork 2 0
+    ret
+  end
+  tinyResidual x down
+end
+
+fn tinyReady lo ulong hi ulong pos ulong to int
+  if or ge lo hi gt hi 4
+    ret 61
+  end
+  if or ge pos TINY_CONTEXT eq get tileInfo 2 0
+    ret 61
+  end
+  for j ulong sub hi lo bound 4
+    layer = add lo j
+    if ne get stageLoaded layer TINY_FILE
+      ret 61
+    end
+    if ne get tinyClock layer pos
+      ret 77
+    end
+  end
+  ret 0
+end
+
+fn tinyFinite x view f32 16 to bool
+  for k ulong 16
+    if not fpFinite get x k
+      ret false
+    end
+    if gt fabs get x k 1024.0f32
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tinyRun lo ulong hi ulong pos ulong w view uchar * x edit f32 16 to int
+  rc = tinyReady lo hi pos
+  if ne rc 0
+    ret rc
+  end
+  if or lt len w mul sub hi lo TINY_SIZE not tinyFinite x
+    ret 61
+  end
+  for i ulong sub hi lo bound 4
+    offset = mul i TINY_SIZE
+    tinyAttn add lo i pos part w offset TINY_SIZE x
+    if ne get tinyWork 2 0
+      ret 61
+    end
+    tinyMlp part w offset TINY_SIZE x
+    if ne get tinyWork 2 0
+      ret 61
+    end
+    if not tinyFinite x
+      ret 61
+    end
+  end
+  for i ulong sub hi lo bound 4
+    put tinyClock add lo i add pos 1
+  end
+  ret 0
+end
+
+note Untied synthetic readout. Return all 32 logits for bytewise comparison.
+fn tinyLogits x view f32 16 logits edit f32 32 to void
+  z = new f32 16 0.0f32
+  row = new f32 16 0.0f32
+  empty = new uchar 1 0
+  tinyNorm x part empty 0 0 z
+  for j ulong 32
+    tinyEmbed add 1024 j row
+    sum = 0.0f32
+    for k ulong 16
+      sum = add sum mul get row k get z k
+    end
+    put logits j sum
+  end
+end
+
+fn tinyLogBytes logits view f32 32 buf edit uchar * to void
+  for i ulong 32
+    fpPut buf mul i 4 get logits i
+  end
+end

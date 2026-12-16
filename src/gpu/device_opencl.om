@@ -1,0 +1,376 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Adapted from omega-mv gpu/spirv/opencl.om. This build uses only the
+note 21 fixed imports in icd_link.om. Slot 0 exposes this call's local buffer
+note during each blocking operation. Never retain its address across calls.
+const OCL_ALL ulong 0xffffffff
+text oclKernel "mxfp4_moe_gemm"
+text oclIntel580 "B580"
+text oclIntel60 "B60"
+text oclAmd "gfx1201"
+text oclRadeon "RX 9070"
+text oclIl "SPIR-V_1.2"
+global oclObj ulong 9
+global oclBase ulong 1
+
+fn oclHere io edit uchar * to bool
+  a = new ulong 9 0
+  p = icd 0 a io
+  if or eq p 0 gt p 0xffffffffffff0000
+    ret false
+  end
+  put oclBase 0 p
+  ret true
+end
+fn oclPtr off ulong to ulong
+  ret add get oclBase 0 off
+end
+fn oclCall op ulong a edit ulong 9 io edit uchar * to bool
+  ret eq and icd op a io OCL_ALL 0
+end
+fn oclMake op ulong dst ulong a edit ulong 9 io edit uchar * to bool
+  leWrite io 0 4 OCL_ALL
+  handle = icd op a io
+  if or eq handle 0 ne leRead io 0 4 0
+    ret false
+  end
+  put oclObj dst handle
+  ret true
+end
+fn oclSelect io edit uchar * slot ulong index ulong to bool
+  a = new ulong 9 0
+  if ge index 64
+    ret false
+  end
+  op = ulong 1
+  if eq slot 0
+    put a 0 64
+    put a 1 oclPtr 512
+    put a 2 oclPtr 8
+  else
+    op = 3
+    put a 0 get oclObj 0
+    put a 1 OCL_ALL
+    put a 2 64
+    put a 3 oclPtr 512
+    put a 4 oclPtr 8
+  end
+  leWrite io 8 4 OCL_ALL
+  off = add 512 mul 8 index
+  leWrite io off 8 0
+  if not oclCall op a io
+    ret false
+  end
+  n = leRead io 8 4
+  h = leRead io off 8
+  if or gt n 64 or ge index n eq h 0
+    ret false
+  end
+  put oclObj slot h
+  ret true
+end
+
+fn oclInfo io edit uchar * key ulong width ulong to bool
+  a = new ulong 9 0
+  put a 0 get oclObj 1
+  put a 1 key
+  put a 2 4096
+  put a 3 oclPtr 512
+  put a 4 oclPtr 8
+  leWrite io 8 8 0
+  leWrite io 512 8 0
+  if not oclCall 4 a io
+    ret false
+  end
+  n = leRead io 8 8
+  if or eq n 0 gt n 4096
+    ret false
+  end
+  if ne width 0
+    ret eq n width
+  end
+  if ne get io add 511 n 0
+    ret false
+  end
+  for i ulong sub n 1 bound 4096
+    if eq get io add 512 i 0
+      ret false
+    end
+  end
+  ret true
+end
+fn oclWord c uchar to bool
+  if and ge c 48 le c 57
+    ret true
+  end
+  if and ge c 65 le c 90
+    ret true
+  end
+  if and ge c 97 le c 122
+    ret true
+  end
+  ret or eq c 95 eq c 46
+end
+fn oclToken io view uchar * word view uchar * to bool
+  n = leRead io 8 8
+  if or gt n 4096 le n len word
+    ret false
+  end
+  last = sub n len word
+  for i ulong last bound 4096
+    k = add 512 i
+    if same part io k len word word
+      if or eq i 0 not oclWord get io sub k 1
+        if not oclWord get io add k len word
+          ret true
+        end
+      end
+    end
+  end
+  ret false
+end
+fn oclIs io edit uchar * key ulong width ulong expected ulong to bool
+  if not oclInfo io key width
+    ret false
+  end
+  ret eq leRead io 512 width expected
+end
+fn oclProfile io edit uchar * id ulong to bool
+  if not oclIs io 0x1031 8 get oclObj 0
+    ret false
+  end
+  if not oclIs io 0x1000 8 4
+    ret false
+  end
+  if not oclIs io 0x100d 4 64
+    ret false
+  end
+  for j ulong 3
+    if not oclIs io add 0x1026 j 4 1
+      ret false
+    end
+  end
+  if not oclInfo io 0x101b 8
+    ret false
+  end
+  if ne and leRead io 512 8 135 135
+    ret false
+  end
+  if not oclInfo io 0x105b 0
+    ret false
+  end
+  if not oclToken io oclIl
+    ret false
+  end
+  vendor = ulong 0x8086
+  if eq id 3
+    vendor = 0x1002
+  end
+  if not oclIs io 0x1001 4 vendor
+    ret false
+  end
+  if not oclInfo io 0x102b 0
+    ret false
+  end
+  if eq id 3
+    ret or oclToken io oclAmd oclToken io oclRadeon
+  end
+  ret or oclToken io oclIntel580 oclToken io oclIntel60
+end
+
+fn oclSize index ulong to ulong
+  if eq index 0
+    ret 384
+  end
+  if eq index 1
+    ret 1152
+  end
+  ret 64
+end
+fn oclAllocate io edit uchar * to bool
+  a = new ulong 9 0
+  leWrite io 32 8 get oclObj 1
+  put a 1 1
+  put a 2 oclPtr 32
+  put a 5 oclPtr 0
+  if not oclMake 5 2 a io
+    ret false
+  end
+  put a 0 get oclObj 2
+  put a 1 get oclObj 1
+  put a 2 0
+  put a 3 oclPtr 0
+  if not oclMake 6 3 a io
+    ret false
+  end
+  put a 3 0
+  put a 4 oclPtr 0
+  for i ulong 3
+    put a 1 4
+    if eq i 2
+      put a 1 1
+    end
+    put a 2 oclSize i
+    if not oclMake 7 add 4 i a io
+      ret false
+    end
+  end
+  ret true
+end
+fn oclCompile io edit uchar * to bool
+  a = new ulong 9 0
+  n = get oiProgram 1
+  if or ge n 32769 lt n 20
+    ret false
+  end
+  for i ulong n bound 32768
+    put io add 512 i get gspv i
+  end
+  put a 0 get oclObj 2
+  put a 1 oclPtr 512
+  put a 2 n
+  put a 3 oclPtr 0
+  if not oclMake 8 7 a io
+    ret false
+  end
+  put a 0 get oclObj 7
+  put a 1 1
+  put a 2 oclPtr 32
+  put a 3 0
+  if not oclCall 9 a io
+    ret false
+  end
+  copyTo io 128 oclKernel
+  put io add 128 len oclKernel 0
+  put a 1 oclPtr 128
+  put a 2 oclPtr 0
+  ret oclMake 11 8 a io
+end
+fn oclArgs io edit uchar * to bool
+  a = new ulong 9 0
+  put a 0 get oclObj 8
+  put a 3 oclPtr 40
+  for i ulong 4
+    put a 1 i
+    if eq i 3
+      leWrite io 40 4 16
+      put a 2 4
+    else
+      leWrite io 40 8 get oclObj add 4 i
+      put a 2 8
+    end
+    if not oclCall 13 a io
+      ret false
+    end
+  end
+  ret true
+end
+fn deviceOpen id ulong platform ulong index ulong to bool
+  io = new uchar 36864 0
+  if or ne get oiProgram 0 id and ne id 4 ne id 3
+    ret false
+  end
+  if or gt platform 63 gt index 63
+    ret false
+  end
+  if not oclHere io
+    ret false
+  end
+  if not oclSelect io 0 platform
+    ret false
+  end
+  if not oclSelect io 1 index
+    ret false
+  end
+  if not oclProfile io id
+    ret false
+  end
+  if not oclAllocate io
+    ret false
+  end
+  if not oclCompile io
+    ret false
+  end
+  ret oclArgs io
+end
+fn oclTransfer io edit uchar * i ulong op ulong to bool
+  a = new ulong 9 0
+  put a 0 get oclObj 3
+  put a 1 get oclObj add 4 i
+  put a 2 1
+  put a 4 oclSize i
+  put a 5 oclPtr 512
+  ret oclCall op a io
+end
+fn deviceProject to bool
+  io = new uchar 2048 0
+  a = new ulong 9 0
+  if eq get oclObj 8 0
+    ret false
+  end
+  if not oclHere io
+    ret false
+  end
+  for j ulong 384
+    put io add 512 j get gbuf0 j
+  end
+  if not oclTransfer io 0 14
+    ret false
+  end
+  for j ulong 1152
+    put io add 512 j get gbuf1 j
+  end
+  if not oclTransfer io 1 14
+    ret false
+  end
+  for j ulong 64
+    put io add 512 j get gbuf2 j
+  end
+  if not oclTransfer io 2 14
+    ret false
+  end
+  put a 0 get oclObj 3
+  put a 1 get oclObj 8
+  put a 2 1
+  leWrite io 48 8 16
+  put a 4 oclPtr 48
+  if not oclCall 15 a io
+    ret false
+  end
+  for i ulong 16
+    leWrite io add 512 mul 4 i 4 ulong POISON
+  end
+  if not oclTransfer io 2 16
+    ret false
+  end
+  for i ulong 64
+    put gbuf2 i get io add 512 i
+  end
+  ret true
+end
+fn deviceClose to bool
+  a = new ulong 9 0
+  io = new uchar 128 0
+  ok = true
+  for j ulong 7
+    n = sub ulong 8 j
+    h = get oclObj n
+    if ne h 0
+      op = ulong 19
+      if ge n 7
+        op = sub 25 n
+      end
+      if le n 3
+        op = sub 23 n
+      end
+      put a 0 h
+      if not oclCall op a io
+        ok = false
+      end
+    end
+    put oclObj n 0
+  end
+  put oclObj 1 0
+  put oclObj 0 0
+  put oclBase 0 0
+  ret ok
+end

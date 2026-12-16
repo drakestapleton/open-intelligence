@@ -1,0 +1,76 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text programCorrect "programs=4 SPIR-V cpu lanes=224 SM121 cpu lanes=112 Xe2 cpu lanes=112 bitwise=equal altered=61\n"
+fn testSm weights view uchar 2720 to int
+  x = new f32 16 0.0f32
+  y = new f32 16 0.0f32
+  expected = new f32 16 0.0f32
+  for m ulong 7
+    if not programLoad 6
+      ret 88
+    end
+    tinyEmbed m x
+    a = qdSigmoid get x m
+    tinyRef part weights mul m 384 384 x expected a
+    if not programSmRun part weights mul m 384 384 x y a
+      ret 89
+    end
+    if not tinyEqual y expected
+      ret 90
+    end
+    if not xePrepare
+      ret 91
+    end
+    if not programXeRun part weights mul m 384 384 x y a
+      ret 92
+    end
+    if not tinyEqual y expected
+      ret 93
+    end
+  end
+  ret 0
+end
+fn main to int
+  weights = new uchar 2720 0
+  x = new f32 16 0.0f32
+  y = new f32 16 0.0f32
+  expected = new f32 16 0.0f32
+  for k ulong 4
+    if not programLoad add k 3
+      ret 82
+    end
+  end
+  if not tileInit 6
+    ret 83
+  end
+  if programRead tileImage5
+    ret 84
+  end
+  if ne tinyLoad smallBuiltin 2 3 weights 0
+    ret 85
+  end
+  for p ulong 2
+    if not programSpv add p 3
+      ret 86
+    end
+    for m ulong 7
+      tinyEmbed m x
+      a = qdSigmoid get x m
+      tinyRef part weights mul m 384 384 x expected a
+      if not programSpvRun part weights mul m 384 384 x y a
+        ret 87
+      end
+      if gt argcnt 1
+        put y 0 bitcast f32 xor bitcast uint get y 0 1
+      end
+      if not tinyEqual y expected
+        ret 61
+      end
+    end
+  end
+  r = testSm weights
+  if ne r 0
+    ret r
+  end
+  say programCorrect
+  ret 0
+end

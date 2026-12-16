@@ -1,0 +1,16 @@
+compiler/vendor/gpu/tile/sha256_dyn.om
+compiler/vendor/seed/ng/target/target_desc.om
+compiler/vendor/seed/ng/target/chips_tsv.om
+compiler/vendor/seed/ng/target/regalloc.om
+compiler/vendor/om/encoder/bw_enc_sm121.om
+compiler/vendor/gpu/tile/ir.om
+compiler/vendor/gpu/tile/budget.om
+compiler/vendor/gpu/tile/chip_cache.om
+compiler/vendor/gpu/tile/physics.om
+compiler/vendor/gpu/tile/synth.om
+compiler/vendor/gpu/tile/emit_spv.om
+compiler/vendor/gpu/tile/emit_xe.om
+compiler/vendor/gpu/tile/emit_sm121.om
+compiler/vendor/gpu/tile/sm90_kern.om
+compiler/vendor/gpu/tile/emit_sm90.om
+compiler/vendor/gpu/tile/emit_a64.om

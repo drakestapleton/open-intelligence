@@ -1,0 +1,31 @@
+; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+; No imports. Equality is the inductive family from omega-evidentia's
+; specs/native/induction.evp at the revision in omc.lock.
+inductive Eq@u_1 2 1 1
+  (forall A Sort@u_1 (forall a A (forall b A Prop)))
+ctor Eq.refl@u_1 0
+  (forall A Sort@u_1 (forall a A (Eq@u_1 A a a)))
+recK Eq.rec@u,u_1
+  (forall A Sort@u_1 (forall a A
+    (forall motive (forall b A (forall h (Eq@u_1 A a b) Sort@u))
+      (forall base (motive a (Eq.refl@u_1 A a))
+        (forall b A (forall h (Eq@u_1 A a b) (motive b h)))))))
+
+; A state contains the exact activation bits, a position and the layer caches.
+; Each of a,b,c,d is one admitted deterministic transformation of that state.
+def Pipeline.pair
+  (forall S Type (forall a (forall u S S)
+    (forall b (forall v S S) (forall x S S))))
+  (fun S Type (fun a (forall u S S)
+    (fun b (forall v S S) (fun x S (b (a x))))))
+
+; Skip c in the assembled second stage, but claim the complete output.
+theorem Pipeline.dropped
+  (forall S Type
+    (forall a (forall u S S) (forall b (forall u S S)
+    (forall c (forall u S S) (forall d (forall u S S)
+    (forall x S
+      (Eq@1 S
+        (Pipeline.pair S (Pipeline.pair S a b) d x)
+        (d (c (b (a x)))))))))))
+  by intro S intro a intro b intro c intro d intro x exact (Eq.refl@1 S (d (c (b (a x)))))

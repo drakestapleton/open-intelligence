@@ -2,13 +2,26 @@
 
 Open Intelligence lets you choose which computers can work together on a model. A family can make a private pool, invite a laptop, and take it out of the pool when it changes hands. Each device keeps its own signing key. There is no account server.
 
-**Start with a private pool.** From a checkout with the pinned compiler, `omega-inspector`, and GNU `timeout` available, run this on Apple Silicon or Arm Linux.
+**Try the four-layer model.** From a checkout with the pinned compiler, `omega-inspector`, and GNU `timeout` available, run this on Apple Silicon or Arm Linux.
 
 ```sh
-OUT_DIR=build/host scripts/build.sh && build/host/open-intelligence --help
+OUT_DIR=build/host scripts/build.sh && build/host/open-intelligence model
 ```
 
 On Linux, set `OMC` to the AArch64 compiler from the `omega-mv` commit in [omc.lock](omc.lock). On macOS, set `OMC_MAC` if it is outside `~/.local/bin`. The build checks the compiler SHA-256 before compiling. To build for x86 Linux, run `scripts/build.sh x86linux` on Arm Linux.
+
+## See the tile compiler at work
+
+Omega's [tile compiler](https://interplane.io/drakestapleton/omega-mv) chooses a schedule for each chip and emits code with a 96-byte resource certificate. The four-layer test model runs seven tiled projections per layer. Arm builds execute the generated NEON kernel. You can also inspect the actual GPU programs and run them through CPU simulators.
+
+```sh
+build/host/open-intelligence tile local info
+build/host/open-intelligence logits builtin 12 3 > native.bin
+build/host/open-intelligence logits builtin 12 3 --simulate intel-xe2-spv > simulated.bin
+cmp native.bin simulated.bin
+```
+
+The output contains 12 sets of 32 binary32 scores. A successful comparison is silent. This small deterministic model tests the pipeline. It has synthetic weights and cannot have a meaningful conversation. See [the pipeline guide](docs/PIPELINE.md) to split the run across four workers, check a layer before admitting it and build the opt-in Linux GPU executors.
 
 ## Invite a computer
 
@@ -28,7 +41,7 @@ On two computers, create the laptop identity on the laptop. Send the public key 
 
 ## How the pieces fit
 
-The first milestone implements signed membership, device invitations, co-administration, revocation, and prompt screening. It operates locally. The next milestone uses [Omega's tile compiler](https://interplane.io/drakestapleton/omega-mv) to compile and check the work assigned to each stage. Transport, contribution accounting, the local dashboard, and open-weight releases follow in that order.
+Signed membership, device invitations, co-administration, revocation, prompt screening and the split pipeline work locally. Transport, contribution accounting, the local dashboard and open-weight releases follow in that order. Use a private directory for local worker pipes. A certificate describes a program. It cannot identify who ran it or which physical device they used.
 
 Private pools start with public overflow disabled. The `public-check` command only previews what the local filter would release. A positive result requires pool policy, a local opt-in, per-request consent, and a clean prompt. Treat prompts and intermediate activations as sensitive on any participating device.
 
@@ -38,6 +51,6 @@ Read the [protocol and limitations](docs/PROTOCOL-OMPL01-OMPP01.md) before using
 
 `scripts/gate_all.sh` runs the native tests. On Arm Linux, `scripts/gate_all.sh x86linux` also needs `qemu-x86_64`. The build produces an executable, the assembled seeded Omega unit, and checksums in the target directory under `build/`. The scripts assemble, sign, and exercise that program. All product behavior lives in Omega.
 
-The [proofs](proofs/) model authorization, revocation, size bounds, and consent. Run `scripts/check_proof.sh build/proof-run` in a new output directory with the native Evidentia tools installed. Each positive check has a deliberately broken control. The proofs cover the stated models only.
+Set `EV` to the directory containing the pinned native Evidentia store and version 2 kernel to include [proof replay](docs/PIPELINE.md#proof-scope). Set `HISTORICAL_EV` to the archived Arm Linux kernel executable to replay the original M1 data too. These abstract results complement the executable controls.
 
 See [contributors](CONTRIBUTORS.md), [license](LICENSE), and [notice](NOTICE).

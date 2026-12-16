@@ -14,21 +14,48 @@ case "${1:-native}" in
 esac
 case "${2:-open-intelligence}" in
   open-intelligence) name=open-intelligence; main=src/main.om ;;
-  crypto|firewall|manifest|invite|admission) name=$2; main=tests/$name.om ;;
+  crypto|firewall|manifest|invite|admission|tile|wire|shard|worker|stage|tiny_hashes|program|arm|ocl) name=$2; main=tests/$name.om ;;
   *) exit 64 ;;
 esac
 case "$arch" in
   a64macos) compiler=${OMC_MAC:-"$HOME/.local/bin/omc"}; key=macos-sha256 ;;
-  *) compiler=${OMC:-"$HOME/workspace/omega-mv/seed/out/omc"}; key=omc-sha256 ;;
+  *) compiler=${OMC:-"$HOME/.local/bin/omc"}; key=omc-sha256 ;;
 esac
 expected=$(sed -n "s/^$key //p" omc.lock)
 got=$(shasum -a 256 "$compiler" | cut -d' ' -f1)
 test -n "$expected" && test "$got" = "$expected" || { echo "Pin mismatch for $arch ($got)" >&2; exit 3; }
-dir=${OUT_DIR:-"build/$arch"}
+driver=${OI_DRIVER:-static}
+case "$driver" in
+  static) dir=${OUT_DIR:-"build/$arch"} ;;
+  opencl)
+    test "$arch" != a64macos && test "$name" = open-intelligence || exit 64
+    dir=${OUT_DIR:-"build/$arch-opencl"} ;;
+  gb10)
+    test "$arch" = a64linux && test "$name" = open-intelligence || exit 64
+    dir=${OUT_DIR:-"build/$arch-gb10"} ;;
+  *) exit 64 ;;
+esac
 mkdir -p "$dir"
 stage=$(mktemp -d "$dir/compile.XXXXXXXX")
 # The scanner recognizes OM-2 on the first line. Only the target directive differs.
-scripts/assemble.sh a64linux $(cat src/core.units) "$main" > "$stage/unit.om"
+units=src/core.units
+case "$name" in
+  crypto|firewall|manifest|invite|admission) ;;
+  *) units="$units src/pipeline.units" ;;
+esac
+case "$driver/$name" in
+  gb10/*)
+    shasum -a 256 -c compiler/vendor.sha256 >/dev/null
+    set -- $(cat src/gb10.units) $(sed 's@^src/gpu/device_none.om$@src/gpu/device_gb10.om@' $units) ;;
+  opencl/*)
+    shasum -a 256 -c compiler/vendor.sha256 >/dev/null
+    sed '/^om2$/d' compiler/vendor/gpu/spirv/icd_slot.om >"$stage/slot.om"
+    set -- "$stage/slot.om" $(sed 's@^src/gpu/device_none.om$@src/gpu/device_opencl.om@' $units) ;;
+  static/ocl)
+    set -- tests/ocl_mock.om $(sed 's@^src/gpu/device_none.om$@src/gpu/device_opencl.om@' $units) ;;
+  *) set -- $(cat $units) ;;
+esac
+scripts/assemble.sh a64linux "$@" "$main" > "$stage/unit.om"
 timeout -k 10 60 omega-inspector scan "$stage/unit.om" --strict --json
 {
   if [ "$arch" != a64linux ]; then printf 'target %s\n' "$arch"; fi
@@ -36,6 +63,33 @@ timeout -k 10 60 omega-inspector scan "$stage/unit.om" --strict --json
 } > "$stage/source.om"
 timeout -k 10 60 "$compiler" < "$stage/source.om" > "$stage/$name"
 test -s "$stage/$name"
+case "$arch/$name" in
+  a64*/open-intelligence|a64*/arm)
+    scripts/compiler.sh neon "$stage"
+    mv "$stage/$name" "$stage/portable"
+    case "${OI_ARM_PROFILE:-auto}" in
+      auto) set -- ;;
+      grace-x925) test "$arch" = a64linux; set -- grace-x925 ;;
+      *) exit 64 ;;
+    esac
+    timeout -k 10 50 "$stage/neon" "$@" <"$stage/portable" >"$stage/$name"
+    test -s "$stage/$name"
+    rc=0
+    timeout -k 10 50 "$stage/neon" "$@" <"$stage/$name" >"$stage/relink" 2>"$stage/refusal" || rc=$?
+    test "$rc" = 61 && test ! -s "$stage/relink" || exit 61
+    rm "$stage/portable" "$stage/relink" "$stage/refusal" "$stage/neon" "$stage/neon.om" "$stage/neon.scan.json"
+    ;;
+esac
+if [ "$driver" = opencl ]; then
+  scripts/compiler.sh icd "$stage"
+  mv "$stage/$name" "$stage/raw"
+  timeout -k 10 50 "$stage/icd" <"$stage/raw" >"$stage/$name"
+  test -s "$stage/$name"
+  rc=0
+  timeout -k 10 50 "$stage/icd" <"$stage/$name" >"$stage/relink" 2>"$stage/refusal" || rc=$?
+  test "$rc" = 1 && test ! -s "$stage/relink" || exit 61
+  rm "$stage/slot.om" "$stage/raw" "$stage/icd" "$stage/icd.om" "$stage/icd.scan.json" "$stage/relink" "$stage/refusal"
+fi
 chmod 755 "$stage/$name"
 if [ "$arch" = a64macos ]; then
   codesign --force --sign - "$stage/$name"

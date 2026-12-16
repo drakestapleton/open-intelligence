@@ -1,0 +1,160 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Execute the locked, SIMD16 Xe2 Op 7 program on the host. Its EU data
+note layout uses 34 weight planes and 18 activation planes, 16 f32 per
+note plane. Each lane is one complete output row. The decoder does not
+note accept arbitrary ISA or invoke a device driver.
+global xeW f32 544
+global xeX f32 288
+global xeR f32 128
+global xePtr ulong 11
+global xeMode ulong 3
+global xeOps uint 1024
+
+fn xePlanes rows view uchar * x view f32 16 a f32 to void
+  for lane ulong 16
+    for j ulong 2
+      atRow = add mul lane 24 mul j 12
+      for k ulong 16
+        value = tileMx4 get rows add atRow shr k 1 k
+        plane = add mul j 17 k
+        put xeW add mul plane 16 lane value
+      end
+      put xeW add mul add mul j 17 16 16 lane tileScale get rows add atRow 8
+    end
+    for i ulong 16
+      put xeX add mul i 16 lane get x i
+    end
+    put xeX add 256 lane a
+    put xeX add 272 lane sub 1.0f32 a
+  end
+end
+
+fn xePrepare to bool
+  if not programLoad 5
+    ret false
+  end
+  if ne get oiProgram 1 3760
+    ret false
+  end
+  for i ulong 940
+    put xeOps i spvu32 i
+  end
+  ret true
+end
+
+fn xeLoad dest ulong src ulong to bool
+  if ne get xeMode 0 0
+    ret false
+  end
+  if and ne src 6 ne src 8
+    ret false
+  end
+  ix = get xePtr src
+  if eq src 6
+    if ge ix 544
+      ret false
+    end
+    put xeR dest get xeW ix
+  else
+    if ge ix 288
+      ret false
+    end
+    put xeR dest get xeX ix
+  end
+  put xeMode 0 1
+  ret true
+end
+
+fn xeStep op uint b uint c uint d uint to bool
+  dest = ulong shr b 24
+  src = ulong and shr c 8 255
+  rhs = ulong and shr d 8 255
+  if eq op 0x8001
+    if ne get xeMode 0 1
+      ret false
+    end
+    put xeMode 0 0
+    ret true
+  end
+  if ne get xeMode 0 0
+    ret false
+  end
+  if eq op 0x80112231
+    if or ne get xeMode 1 0 ne rhs 22
+      ret false
+    end
+    put xeMode 1 1
+    ret true
+  end
+  if eq op 0xa201
+    ret eq get xeMode 1 1
+  end
+  if eq op 0x80012531
+    put xeMode 2 1
+    ret eq get xeMode 1 1
+  end
+  if ge dest 128
+    ret false
+  end
+  if eq op 0x80112031
+    ret xeLoad dest src
+  end
+  if eq op 0x80100961
+    put xeR dest 0.0f32
+    ret true
+  end
+  if and eq op 0x80100940 eq and b 0xffffff 0x058770
+    if or ne d 64 or ne dest src and ne src 6 ne src 8
+      ret false
+    end
+    put xePtr dest add get xePtr src 16
+    ret true
+  end
+  if or ge src 128 ge rhs 128
+    ret false
+  end
+  if eq op 0x80100940
+    put xeR dest add get xeR src get xeR rhs
+    ret true
+  end
+  if eq op 0x80100941
+    put xeR dest mul get xeR src get xeR rhs
+    ret true
+  end
+  ret false
+end
+
+fn xeLane lane ulong to bool
+  note The pinned two-word lane constructor, byte shift and three buffer
+  note base-address operations give each lane its planar index.
+  put xePtr 6 lane
+  put xePtr 8 lane
+  put xePtr 10 lane
+  for i ulong 3
+    put xeMode i 0
+  end
+  for j ulong 229
+    p = mul add j 6 4
+    if not xeStep get xeOps p get xeOps add p 1 get xeOps add p 2 get xeOps add p 3
+      ret false
+    end
+  end
+  ret and eq get xeMode 2 1 eq get xeMode 1 1
+end
+
+fn programXeRun rows view uchar * x view f32 16 y edit f32 16 a f32 to bool
+  if or ne get tileInfo 0 5 ne get oiProgram 0 5
+    ret false
+  end
+  if or ne get oiProgram 1 3760 ne len rows 384
+    ret false
+  end
+  xePlanes rows x a
+  for lane ulong 16
+    if not xeLane lane
+      ret false
+    end
+    put y lane get xeR 22
+  end
+  ret true
+end

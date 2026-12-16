@@ -1,0 +1,199 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Content-addressed canonical SafeTensors. The manifest pins the complete
+note file, not just its payload. No following remote names or supplied offsets.
+text tinyH0 "644e1342a5c8cc662d4bbdf972f78a1c3a2d88b2d88739ba8f3d1f7b1d5cf7c3"
+text tinyH1 "38439f2c0d5aca5b44560f228498613d13064005d7820b245b75bda55cc8b702"
+text tinyH2 "915bc5d7801a411a82705d376b70687498dd7529e2fc152aa46a3a0e7a669947"
+text tinyH3 "52d8b01b1fa91be013cdc8044edf05feed73a2505ae515f7816c1179ceaecc22"
+text smallBuiltin "builtin"
+text tinySuffixSt ".safetensors"
+global stageLoaded ulong 4
+
+fn tinyPin layer ulong h edit uchar 32 to bool
+  if eq layer 0
+    ret hexRead tinyH0 h
+  end
+  if eq layer 1
+    ret hexRead tinyH1 h
+  end
+  if eq layer 2
+    ret hexRead tinyH2 h
+  end
+  if eq layer 3
+    ret hexRead tinyH3 h
+  end
+  ret false
+end
+
+fn tinyIdentity dst edit uchar 32 to bool
+  msg = new uchar 512 0
+  h = new uchar 32 0
+  if not hexRead tileSem h
+    ret false
+  end
+  copyTo msg 0 tinyModel
+  copyTo msg len tinyModel h
+  p = add len tinyModel 32
+  for i ulong 4
+    if not tinyPin i h
+      ret false
+    end
+    copyTo msg p h
+    p = add p 32
+  end
+  hashBytes part msg 0 p dst
+  ret true
+end
+
+fn tinyChecked layer ulong src view uchar * to bool
+  wanted = new uchar 32 0
+  observed = new uchar 32 0
+  header = new uchar 264 0
+  if or ne len src TINY_FILE not tinyPin layer wanted
+    ret false
+  end
+  hashBytes src observed
+  if not same wanted observed
+    ret false
+  end
+  if not tinyHeader layer header
+    ret false
+  end
+  if not same header part src 0 TINY_HEADER
+    ret false
+  end
+  for i ulong 224
+    off = add 272 mul i 12
+    if ge leRead src off 4 255
+      ret false
+    end
+  end
+  for k ulong 32
+    if eq and get src add 2952 k 127 127
+      ret false
+    end
+  end
+  ret true
+end
+
+fn tinyPath dir view uchar * layer ulong path edit uchar 4096 to ulong
+  h = new uchar 32 0
+  if or eq len dir 0 gt len dir 4000
+    ret 0
+  end
+  if not tinyPin layer h
+    ret 0
+  end
+  copyTo path 0 dir
+  put path len dir 47
+  hexWrite path add len dir 1 h
+  copyTo path add len dir 65 tinySuffixSt
+  ret add add len dir 65 len tinySuffixSt
+end
+
+fn tinyAdmit layer ulong data view uchar * to int
+  if not tinyChecked layer data
+    ret 61
+  end
+  ret 0
+end
+
+fn tinyRead dir view uchar * layer ulong data edit uchar 2984 to int
+  path = new uchar 4096 0
+  if same dir smallBuiltin
+    if not tinyMake layer data
+      ret 61
+    end
+  else
+    n = tinyPath dir layer path
+    if eq n 0
+      ret 61
+    end
+    fd = fopen path 0 n 0 0
+    if lt fd 0
+      ret 66
+    end
+    used = readToEnd int fd data
+    closed = fclose int fd
+    if or ne used long TINY_FILE ne closed 0
+      ret 61
+    end
+  end
+  ret tinyAdmit layer data
+end
+
+fn tinyReceive dir view uchar * layer ulong stream bool to int
+  path = new uchar 4096 0
+  data = new uchar 2984 0
+  n = tinyPath dir layer path
+  if or eq n 0 same dir smallBuiltin
+    ret 64
+  end
+  if stream
+    if ne readToEnd 0 data long TINY_FILE
+      ret 61
+    end
+    if ne tinyAdmit layer data 0
+      ret 61
+    end
+  else
+    if ne tinyRead smallBuiltin layer data 0
+      ret 61
+    end
+  end
+  fd = fopen path 0 n 193 384
+  if lt fd 0
+    ret 73
+  end
+  ok = sendAllBytes int fd data
+  closed = fclose int fd
+  if or not ok ne closed 0
+    ret 73
+  end
+  ret 0
+end
+
+fn tinyExport dir view uchar * layer ulong to int
+  ret tinyReceive dir layer false
+end
+
+fn tinySend dir view uchar * layer ulong to int
+  data = new uchar 2984 0
+  rc = tinyRead dir layer data
+  if ne rc 0
+    ret rc
+  end
+  if not sendAllBytes 1 data
+    ret 73
+  end
+  ret 0
+end
+
+fn tinyTake data view uchar 2984 index ulong weights edit uchar * to void
+  copyTo weights mul index TINY_SIZE part data TINY_HEADER TINY_SIZE
+end
+
+note Weights indexed relative to first. Refuse a missing, wrong, truncated,
+note extra or corrupt file before admitting the range for a single token.
+fn tinyLoad dir view uchar * first ulong limit ulong weights edit uchar * to int
+  data = new uchar 2984 0
+  for k ulong 4
+    put stageLoaded k 0
+  end
+  if or ge first limit gt limit TINY_LAYERS
+    ret 61
+  end
+  n = sub limit first
+  if lt len weights mul n TINY_SIZE
+    ret 61
+  end
+  for i ulong n bound 4
+    rc = tinyRead dir add first i data
+    if ne rc 0
+      ret rc
+    end
+    tinyTake data i weights
+    put stageLoaded add first i TINY_FILE
+  end
+  ret 0
+end

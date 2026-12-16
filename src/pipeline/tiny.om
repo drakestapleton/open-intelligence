@@ -1,0 +1,60 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note An explicitly synthetic Llama-style test fixture. Each layer can be
+note regenerated independently without producing any other layer's weights.
+const TINY_DIM ulong 16
+const TINY_LAYERS ulong 4
+const TINY_CONTEXT ulong 64
+const TINY_VOCAB ulong 32
+const TINY_FILE ulong 2984
+const TINY_HEADER ulong 264
+const TINY_SIZE ulong 2720
+text tinyModel "OI-tiny-1/llama-pre-rms/h16/heads2/rope10000/context64/vocab32/dual-mx4x16/fp8norm/e7"
+text tinyPrefix "{\"__metadata__\":{\"format\":\"OI-MX4-7-v1\",\"layer\":\""
+text tinySuffix "\"},\"blocks\":{\"dtype\":\"U8\",\"shape\":[7,16,2,12],\"data_offsets\":[0,2688]},\"norm\":{\"dtype\":\"F8_E4M3\",\"shape\":[2,16],\"data_offsets\":[2688,2720]}}"
+
+fn tinyHeader layer ulong dst edit uchar * to bool
+  if or ge layer 4 lt len dst TINY_HEADER
+    ret false
+  end
+  if gt add add len tinyPrefix len tinySuffix 9 TINY_HEADER
+    ret false
+  end
+  leWrite dst 0 8 256
+  for i ulong 256
+    put dst add 8 i 32
+  end
+  copyTo dst 8 tinyPrefix
+  put dst add 8 len tinyPrefix uchar add 48 layer
+  copyTo dst add 9 len tinyPrefix tinySuffix
+  ret true
+end
+
+fn tinyStep state uint to uint
+  x = xor state shl state 13
+  x = xor x shr x 17
+  ret xor x shl x 5
+end
+
+fn tinyMake layer ulong dst edit uchar 2984 to bool
+  if not tinyHeader layer dst
+    ret false
+  end
+  s = tinyStep add uint layer 0x71b0d91e
+  for i ulong 224
+    p = add TINY_HEADER mul i 12
+    for j ulong 8
+      s = tinyStep s
+      put dst add p j uchar and s 255
+    end
+    s = tinyStep s
+    put dst add p 8 uchar add 122 and s 1
+    put dst add p 9 0
+    put dst add p 10 0
+    put dst add p 11 0
+  end
+  for j ulong 32
+    s = tinyStep s
+    put dst add 2952 j uchar add 54 rem s 5
+  end
+  ret true
+end

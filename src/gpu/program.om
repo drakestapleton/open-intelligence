@@ -1,0 +1,142 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note The only accepted instructions are the embedded tilec bytes with their
+note catalogued SHA-256. Never parse a peer-supplied program or shader.
+global oiProgram ulong 2
+
+fn programRead src view uchar * to bool
+  image = new uchar 32768 0
+  n = shr len src 1
+  if or gt n 32768 eq n 0
+    ret false
+  end
+  if not hexRead src part image 0 n
+    ret false
+  end
+  if not tileCodeOK part image 0 n
+    ret false
+  end
+  for i ulong n bound 32768
+    put gspv i get image i
+  end
+  put oiProgram 0 get tileInfo 0
+  put oiProgram 1 n
+  ret true
+end
+fn programLoad id ulong to bool
+  put oiProgram 1 0
+  if not tileInit id
+    ret false
+  end
+  if eq id 3
+    ret programRead tileImage3
+  end
+  if eq id 4
+    ret programRead tileImage4
+  end
+  if eq id 5
+    ret programRead tileImage5
+  end
+  if eq id 6
+    ret programRead tileImage6
+  end
+  ret false
+end
+
+fn programSpv id ulong to bool
+  if and ne id 3 ne id 4
+    ret false
+  end
+  if not programLoad id
+    ret false
+  end
+  for i ulong 16
+    put gst i 0
+  end
+  for j ulong 4096
+    put gval j 0
+    put glabel j 0
+  end
+  count = shr get oiProgram 1 2
+  put gst 0 count
+  for i ulong count bound 8192
+    put gw i spvu32 i
+  end
+  put gst 4 16
+  put gst 5 16
+  put gblen 0 384
+  put gblen 1 1152
+  put gblen 2 64
+  parse_module
+  ret and eq get gst 11 MAXINST ne get gst 6 0
+end
+
+fn programSpvInput rows view uchar * x view f32 16 a f32 to void
+  inputs = new uchar 72 0
+  for k ulong 16
+    fpPut inputs mul k 4 get x k
+  end
+  fpPut inputs 64 a
+  fpPut inputs 68 sub 1.0f32 a
+  for b ulong 384
+    put gbuf0 b get rows b
+  end
+  for i ulong 16
+    put written i 0
+    for j ulong 72
+      put gbuf1 add mul i 72 j get inputs j
+    end
+    buf_st32 2 i POISON
+  end
+end
+
+fn programSpvRun rows view uchar * x view f32 16 y edit f32 16 a f32 to bool
+  id = get tileInfo 0
+  if or lt id 3 gt id 4
+    ret false
+  end
+  if or ne id get oiProgram 0 ne len rows 384
+    ret false
+  end
+  if or eq get oiProgram 1 0 eq get gst 6 0
+    ret false
+  end
+  programSpvInput rows x a
+  for i ulong 16
+    run_item i
+    if ne get written i 1
+      ret false
+    end
+    put y i bitcast f32 buf_ld32 2 i
+  end
+  ret true
+end
+
+fn programSmRun rows view uchar * x view f32 16 y edit f32 16 a f32 to bool
+  if or ne get tileInfo 0 6 ne get oiProgram 0 6
+    ret false
+  end
+  if or ne get oiProgram 1 9728 ne len rows 384
+    ret false
+  end
+  put gblen 0 384
+  put gblen 1 1152
+  put gblen 2 64
+  programSpvInput rows x a
+  put sm_st 0 shr get oiProgram 1 4
+  put sm_cb 216 32
+  put sm_cb 223 4096
+  put sm_cb 224 0x10000000
+  put sm_cb 226 0x20000000
+  put sm_cb 228 0x30000000
+  put sm_cb 230 16
+  for lane ulong 32
+    sm_run_thr lane 0
+  end
+  for i ulong 16
+    if ne get written i 1
+      ret false
+    end
+    put y i bitcast f32 buf_ld32 2 i
+  end
+  ret true
+end

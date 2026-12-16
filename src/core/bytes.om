@@ -45,31 +45,6 @@ fn hexWrite outbuf edit uchar * pos ulong bytes view uchar * to void
   end
 end
 
-fn nybble c uchar to uchar
-  if and ge c 48 le c 57
-    ret sub c 48
-  end
-  if and ge c 97 le c 102
-    ret sub c 87
-  end
-  ret 16
-end
-
-fn hexRead src view uchar * dst edit uchar * to bool
-  if ne len src mul 2 len dst
-    ret false
-  end
-  for i ulong len dst bound 9223372036854775807
-    a = nybble get src mul 2 i
-    b = nybble get src add mul 2 i 1
-    if ge or a b 16
-      ret false
-    end
-    put dst i or shl a 4 b
-  end
-  ret true
-end
-
 fn sendAllBytes fd int buf view uchar * to bool
   i = ulong 0
   while lt i len buf bound 9223372036854775807

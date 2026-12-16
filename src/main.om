@@ -3,11 +3,23 @@ text cmdHelp "--help"
 fn main to int
   if eq argcnt 1
     say helpCli
+    say tinyHelp
     ret 0
   end
   if optIs 1 cmdHelp
     say helpCli
+    say tinyHelp
     ret 0
+  end
+  if computeCommand
+    rc = computeCli
+    if eq rc 77
+      ok = sendAllBytes 2 ppClosed
+    end
+    if eq rc 64
+      ok = sendAllBytes 2 tinyHelp
+    end
+    ret report rc
   end
   ret report poolCli
 end

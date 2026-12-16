@@ -1,0 +1,267 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Certified mixed-precision operation 7. Local rows are produced by the
+note compiler. Never accept a code or certificate path from an inference peer.
+text tileMagic "OM3C01"
+text archApple "apple-m"
+text archGrace "grace-x925"
+text archArm "arm-linux-a64"
+text archAmd "amd-rdna4"
+text archArc "intel-xe2-spv"
+text archXe "intel-xe2"
+text archGb "sm121"
+text archRef "reference"
+global tileC uchar 96
+global tileCodeSha uchar 32
+global tileCertSha uchar 32
+global tile4 uint 16
+global tile8 uint 256
+global tileInfo ulong 3
+global tileReplay ulong 1
+
+fn tileValid c view uchar 96 to bool
+  sid = new uchar 32 0
+  if not hexRead tileSem sid
+    ret false
+  end
+  if not same part c 0 6 tileMagic
+    ret false
+  end
+  if ne leRead c 6 2 257
+    ret false
+  end
+  if or ne leRead c 8 2 3 ne leRead c 10 2 7
+    ret false
+  end
+  if or ne leRead c 12 4 15 ne leRead c 24 8 0
+    ret false
+  end
+  peak = leRead c 16 8
+  if or eq peak 0 gt peak leRead c 48 8
+    ret false
+  end
+  if or eq leRead c 80 8 0 not same part c 64 16 part sid 0 16
+    ret false
+  end
+  h = ulong 0xcbf29ce484222325
+  for i ulong 88
+    h = mul xor h ulong get c i 0x100000001b3
+  end
+  ret eq h leRead c 88 8
+end
+
+fn tileCatalog cert view uchar * code view uchar * schedule ulong to bool
+  c = new uchar 96 0
+  h = new uchar 32 0
+  b = new uchar 32 0
+  if not hexRead cert c
+    ret false
+  end
+  if not tileValid c
+    ret false
+  end
+  if not hexRead code b
+    ret false
+  end
+  hashBytes c h
+  for i ulong 96
+    put tileC i get c i
+  end
+  for k ulong 32
+    put tileCodeSha k get b k
+    put tileCertSha k get h k
+  end
+  put tileInfo 1 schedule
+  put tileInfo 2 1
+  ret true
+end
+
+fn tileTables lo view uchar 64 hi view uchar 1024 to bool
+  bytes = new uchar 1088 0
+  h = new uchar 32 0
+  want = new uchar 32 0
+  if not hexRead tileHash7 want
+    ret false
+  end
+  copyTo bytes 0 lo
+  copyTo bytes 64 hi
+  hashBytes bytes h
+  ret same h want
+end
+
+fn tileInit id ulong to bool
+  lo = new uchar 64 0
+  hi = new uchar 1024 0
+  put tileInfo 2 0
+  put tileInfo 0 id
+  if not hexRead tileE2M1 lo
+    ret false
+  end
+  if not hexRead tileE4M3 hi
+    ret false
+  end
+  if not tileTables lo hi
+    ret false
+  end
+  for i ulong 16
+    put tile4 i uint leRead lo mul 4 i 4
+  end
+  for j ulong 256
+    put tile8 j uint leRead hi mul 4 j 4
+  end
+  if eq id 0
+    ret tileCatalog tileCert0 tileHash0 tilePlan0
+  end
+  if eq id 1
+    ret tileCatalog tileCert1 tileHash1 tilePlan1
+  end
+  if eq id 2
+    ret tileCatalog tileCert2 tileHash2 tilePlan2
+  end
+  if eq id 3
+    ret tileCatalog tileCert3 tileHash3 tilePlan3
+  end
+  if eq id 4
+    ret tileCatalog tileCert4 tileHash4 tilePlan4
+  end
+  if eq id 5
+    ret tileCatalog tileCert5 tileHash5 tilePlan5
+  end
+  if eq id 6
+    ret tileCatalog tileCert6 tileHash6 tilePlan6
+  end
+  if eq id 7
+    ret tileCatalog tileCert7 tileHash7 tilePlan7
+  end
+  ret false
+end
+
+fn tileTarget arg ulong to ulong
+  if optIs arg archApple
+    ret 0
+  end
+  if optIs arg archGrace
+    ret 1
+  end
+  if optIs arg archArm
+    ret 2
+  end
+  if optIs arg archAmd
+    ret 3
+  end
+  if optIs arg archArc
+    ret 4
+  end
+  if optIs arg archXe
+    ret 5
+  end
+  if optIs arg archGb
+    ret 6
+  end
+  if optIs arg archRef
+    ret 7
+  end
+  ret 8
+end
+
+fn tileCodeOK code view uchar * to bool
+  h = new uchar 32 0
+  if or eq get tileInfo 2 0 gt len code 1048576
+    ret false
+  end
+  hashBytes code h
+  for i ulong 32
+    if ne get h i get tileCodeSha i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn fpGet buf view uchar * i ulong to f32
+  ret bitcast f32 uint leRead buf i 4
+end
+fn fpPut buf edit uchar * i ulong x f32 to void
+  leWrite buf i 4 ulong bitcast uint x
+end
+fn fpFinite x f32 to bool
+  ret ne and bitcast uint x 0x7f800000 0x7f800000
+end
+fn tileScale e uchar to f32
+  if eq e 0
+    ret bitcast f32 uint 0x00400000
+  end
+  if eq e 255
+    ret bitcast f32 uint 0x7fc00000
+  end
+  ret bitcast f32 shl uint e 23
+end
+fn tileFp8 q uchar to f32
+  ret bitcast f32 get tile8 ulong q
+end
+fn tileMx4 pair uchar i ulong to f32
+  n = and shr pair uchar mul and i 1 4 15
+  ret bitcast f32 get tile4 ulong n
+end
+
+note One 12-byte expert per row. The first product initializes the reduction,
+note preserving signed zero. No reassociation, multiply-add contraction or bias.
+fn tileDot row view uchar * x view f32 * to f32
+  acc = 0.0f32
+  for k ulong 16
+    w = tileMx4 get row shr k 1 k
+    product = mul w get x k
+    if eq k 0
+      acc = product
+    else
+      acc = add acc product
+    end
+  end
+  ret mul acc tileScale get row 8
+end
+fn tileRow weights view uchar * x view f32 * a f32 b f32 to f32
+  first = mul tileDot part weights 0 12 x a
+  second = mul tileDot part weights 12 12 x b
+  ret add first second
+end
+
+fn tileLocalId to ulong
+  frame = new uchar 640 0
+  if ne oiArmEnd 0x4f494e454e443031
+    ret 8
+  end
+  ret oiArm 0 frame
+end
+
+fn tileLocal to bool
+  profile = tileLocalId
+  if and gt profile 2 ne profile 7
+    ret false
+  end
+  ret tileInit profile
+end
+
+fn tileArmPack frame edit uchar 640 rows view uchar * x view f32 16 a f32 to void
+  for i ulong 16
+    ix = mul i 12
+    copyTo frame ix part rows mul i 24 12
+    copyTo frame add 192 ix part rows add 12 mul i 24 12
+    fpPut frame add 384 mul i 4 get x i
+    fpPut frame add 448 mul i 4 a
+    fpPut frame add 512 mul i 4 sub 1.0f32 a
+  end
+end
+fn tileArm rows view uchar * x view f32 16 y edit f32 16 a f32 to bool
+  frame = new uchar 640 0
+  id = get tileInfo 0
+  if or gt id 2 ne len rows 384
+    ret false
+  end
+  tileArmPack frame rows x a
+  if ne oiArm 1 frame id
+    ret false
+  end
+  for i ulong 16
+    put y i fpGet frame add 576 mul i 4
+  end
+  ret true
+end

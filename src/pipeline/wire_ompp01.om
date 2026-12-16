@@ -1,0 +1,207 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Checked against an independently constructed, local stage contract.
+note The digest covers every field and the activation. It is not a signature.
+text ppMagic "OMPP01"
+text ppDomain "OMPP01-STAGE-V1"
+const PP_F32 ulong 1
+const PP_BF16 ulong 2
+const PP_F16 ulong 3
+const PP_MAX_DIM ulong 8192
+const PP_MAX ulong 32900
+
+fn ppWidth t ulong to ulong
+  if eq t PP_F32
+    ret 4
+  end
+  if or eq t PP_BF16 eq t PP_F16
+    ret 2
+  end
+  ret 0
+end
+
+note For non-negative integer x divide by 2^s using ties-to-even.
+fn ppRound x uint s uint to uint
+  q = shr x s
+  half = shl uint 1 sub s 1
+  r = and x sub shl uint 1 s 1
+  if or gt r half and eq r half ne and q 1 0
+    ret add q 1
+  end
+  ret q
+end
+fn ppHalf v uint to uint
+  s = and shr v 16 0x8000
+  e = and shr v 23 255
+  f = and v 0x7fffff
+  if ge e 143
+    ret or s 0x7c00
+  end
+  if ge e 113
+    returnBits = add shl sub e 112 10 ppRound f 13
+    ret or s returnBits
+  end
+  if lt e 102
+    ret s
+  end
+  ret or s ppRound or f 0x800000 sub 126 e
+end
+fn ppExpand v uint to uint
+  s = shl and v 0x8000 16
+  e = and shr v 10 31
+  f = and v 1023
+  if eq e 31
+    ret or s or 0x7f800000 shl f 13
+  end
+  if ne e 0
+    ret or s or shl add e 112 23 shl f 13
+  end
+  if eq f 0
+    ret s
+  end
+  ee = uint 113
+  while lt f 1024 bound 11
+    f = shl f 1
+    ee = sub ee 1
+  end
+  ret or s or shl ee 23 shl and f 1023 13
+end
+fn ppEncode t ulong x f32 to ulong
+  v = bitcast uint x
+  if eq t PP_F16
+    ret ulong ppHalf v
+  end
+  if eq t PP_BF16
+    ret ulong ppRound v 16
+  end
+  ret ulong v
+end
+fn ppDecode t ulong v ulong to f32
+  if eq t PP_F16
+    ret bitcast f32 ppExpand uint v
+  end
+  if eq t PP_BF16
+    ret bitcast f32 shl uint v 16
+  end
+  ret bitcast f32 uint v
+end
+
+note Header, little endian, 100 bytes. Caller pins a single token position
+note and advances it only when a complete accepted reply commits the KV step.
+fn ppHeader h edit uchar 100 session view uchar 16 model view uchar 32 lo ulong hi ulong dim ulong to bool
+  if or ge lo hi gt hi 65535
+    ret false
+  end
+  if or eq dim 0 gt dim PP_MAX_DIM
+    ret false
+  end
+  if eq get tileInfo 2 0
+    ret false
+  end
+  copyTo h 0 ppMagic
+  copyTo h 6 session
+  leWrite h 22 4 0
+  copyTo h 26 model
+  leWrite h 58 2 lo
+  leWrite h 60 2 hi
+  leWrite h 62 2 PP_F32
+  leWrite h 64 4 dim
+  for i ulong 32
+    put h add 68 i get tileCertSha i
+  end
+  ret true
+end
+
+fn ppLength h view uchar 100 to ulong
+  if not same part h 0 6 ppMagic
+    ret 0
+  end
+  if ge leRead h 58 2 leRead h 60 2
+    ret 0
+  end
+  w = ppWidth leRead h 62 2
+  d = leRead h 64 4
+  if or eq w 0 or eq d 0 gt d PP_MAX_DIM
+    ret 0
+  end
+  ret add 132 mul w d
+end
+
+fn ppDigest data view uchar * digest edit uchar 32 to void
+  msg = new uchar 32916 0
+  copyTo msg 0 ppDomain
+  copyTo msg len ppDomain data
+  hashBytes part msg 0 add len data len ppDomain digest
+end
+
+fn ppPack buf edit uchar * h view uchar 100 x view f32 * to ulong
+  digest = new uchar 32 0
+  n = ppLength h
+  if or eq n 0 gt n len buf
+    ret 0
+  end
+  if ne len x leRead h 64 4
+    ret 0
+  end
+  copyTo buf 0 h
+  t = leRead h 62 2
+  w = ppWidth t
+  for i ulong len x bound 8192
+    if not fpFinite get x i
+      ret 0
+    end
+    v = ppEncode t get x i
+    if not fpFinite ppDecode t v
+      ret 0
+    end
+    leWrite buf add 100 mul i w w v
+  end
+  ppDigest part buf 0 sub n 32 digest
+  copyTo buf sub n 32 digest
+  ret n
+end
+
+fn ppCheck frame view uchar * h view uchar 100 to int
+  digest = new uchar 32 0
+  n = ppLength h
+  if or eq n 0 ne n len frame
+    ret 61
+  end
+  ppDigest part frame 0 sub n 32 digest
+  if not same digest part frame sub n 32 32
+    ret 61
+  end
+  if not same part frame 0 22 part h 0 22
+    ret 61
+  end
+  if not same part frame 26 74 part h 26 74
+    ret 61
+  end
+  if ne leRead frame 22 4 leRead h 22 4
+    ret 77
+  end
+  ret 0
+end
+
+fn ppUnpack frame view uchar * h view uchar 100 x edit f32 * to int
+  tmp = new f32 8192 0.0f32
+  rc = ppCheck frame h
+  if ne rc 0
+    ret rc
+  end
+  if ne len x leRead h 64 4
+    ret 61
+  end
+  t = leRead h 62 2
+  w = ppWidth t
+  for i ulong len x bound 8192
+    v = ppDecode t leRead frame add 100 mul i w w
+    if not fpFinite v
+      ret 61
+    end
+    put tmp i v
+  end
+  for i ulong len x bound 8192
+    put x i get tmp i
+  end
+  ret 0
+end

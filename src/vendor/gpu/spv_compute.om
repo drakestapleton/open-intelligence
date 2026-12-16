@@ -1,0 +1,320 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Embedded subset of omega-mv 00731162e gpu/spirv/llm_run.om
+note Input is the local compiler image. The file and CLI operations are omitted.
+text tbad "llm_run: invalid or unsupported SPIR-V module\n"
+
+const MAXIDS ulong 4096
+const MAXINST ulong 4096
+const POISON uint 4290838510
+
+global gspv uchar 65536
+global gw uint 16384
+global gbuf0 uchar 2048
+global gbuf1 uchar 2048
+global gbuf2 uchar 2048
+global gblen ulong 4
+note Per-SSA-id value (scalar u64 / f32 bits / pointer encoded as (slot<<32)|elem_idx)
+global gval ulong 4096
+note Decoded instructions in entry function
+global giop uint 4096
+global gipos uint 4096
+global glabel uint 4096
+global gst ulong 16
+global written uchar 16
+fn fail code int msg view uchar * to void
+n = write 2 msg 0 len msg
+exit code
+end
+
+fn spvu32 i ulong to uint
+o = mul i 4
+v = uint 0
+for k ulong 4
+v = or v shl uint get gspv add o k mul uint k 8
+end
+ret v
+end
+
+fn buf_ld32 slot ulong idx ulong to uint
+off = mul idx 4
+if gt add off 4 get gblen slot
+fail 4 tbad
+end
+v = uint 0
+for k ulong 4
+b = uchar 0
+if eq slot 0
+b = get gbuf0 add off k
+end
+if eq slot 1
+b = get gbuf1 add off k
+end
+if eq slot 2
+b = get gbuf2 add off k
+end
+v = or v shl uint b mul uint k 8
+end
+ret v
+end
+
+fn buf_st32 slot ulong idx ulong v uint to void
+off = mul idx 4
+if gt add off 4 get gblen slot
+fail 4 tbad
+end
+for k ulong 4
+b = uchar and shr v mul uint k 8 255
+if eq slot 2
+put gbuf2 add off k b
+end
+end
+end
+
+note OpEntryPoint, GlobalInvocationID and constants. The embedded operation
+note has three storage buffers and a fourth parameter for the work count.
+fn spType op uint p ulong wc ulong to void
+if eq op 15
+note OpEntryPoint
+put gst 2 ulong get gw add p 2
+end
+if eq op 71
+note OpDecorate BuiltIn GlobalInvocationId
+if and ge wc 4 and eq get gw add p 2 11 eq get gw add p 3 28
+put gst 3 ulong get gw add p 1
+end
+end
+if eq op 43
+note OpConstant
+id = ulong get gw add p 2
+if eq wc 4
+put gval id ulong get gw add p 3
+else
+if eq wc 5
+lo = ulong get gw add p 3
+hi = ulong get gw add p 4
+put gval id or lo shl hi 32
+end
+end
+end
+end
+
+fn spFunc op uint p ulong to void
+if eq op 54
+note OpFunction
+fnid = ulong get gw add p 2
+if eq fnid get gst 2
+put gst 9 1
+put gst 7 0
+put gst 6 0
+end
+end
+if eq op 55
+note OpFunctionParameter
+if eq get gst 9 1
+id = ulong get gw add p 2
+np = get gst 7
+if lt np 3
+put gval id shl np 32
+else
+put gst 8 id
+end
+put gst 7 add np 1
+end
+end
+if eq op 56
+note OpFunctionEnd
+if eq get gst 9 1
+put gst 9 0
+end
+end
+if eq get gst 9 1
+if and ne op 54 ne op 55
+ni = get gst 6
+if ge ni MAXINST
+fail 4 tbad
+end
+put giop ni op
+put gipos ni uint p
+if eq op 248
+lbl = ulong get gw add p 1
+put glabel lbl uint ni
+end
+put gst 6 add ni 1
+end
+end
+end
+
+fn parse_module to void
+nw = get gst 0
+if ne get gw 0 0x07230203
+fail 4 tbad
+end
+bnd = ulong get gw 3
+if or eq bnd 0 gt bnd MAXIDS
+fail 4 tbad
+end
+put gst 1 bnd
+put gst 11 MAXINST
+p = ulong 5
+while lt p nw bound 16384
+hd = get gw p
+wc = ulong shr hd 16
+op = and hd 65535
+if or eq wc 0 gt add p wc nw
+fail 4 tbad
+end
+spType op p wc
+spFunc op p
+p = add p wc
+end
+if eq get gst 6 0
+fail 4 tbad
+end
+end
+
+fn spArg p ulong off ulong to ulong
+  ret get gval get gw add p off
+end
+
+fn spMem op uint p ulong gid ulong to void
+  if eq op 61
+    rid = get gw add p 2
+    if eq ulong get gw add p 3 get gst 3
+      put gval rid gid
+    else
+      ptr = spArg p 3
+      slot = shr ptr 32
+      if gt slot 1
+        fail 4 tbad
+      end
+      put gval rid ulong buf_ld32 slot and ptr 0xffffffff
+    end
+    ret
+  end
+if eq op 62
+note OpStore
+pid = ulong get gw add p 1
+vid = ulong get gw add p 2
+pv = get gval pid
+slot = shr pv 32
+idx = and pv 0xffffffff
+if or ne slot 2 ge idx get gst 5
+fail 4 tbad
+end
+if ne get written idx 0
+fail 4 tbad
+end
+put written idx 1
+buf_st32 slot idx uint and get gval vid 0xffffffff
+ret
+end
+  if eq op 70
+    put gval get gw add p 2 add spArg p 3 spArg p 4
+    ret
+  end
+  if eq op 81
+    if ne get gw add p 4 0
+      fail 4 tbad
+    end
+    put gval get gw add p 2 spArg p 3
+    ret
+  end
+  fail 4 tbad
+end
+
+fn spMath op uint a ulong b ulong to ulong
+  if eq op 128
+    ret add a b
+  end
+  if eq op 132
+    ret mul a b
+  end
+  if eq op 129
+    ret ulong bitcast uint add bitcast f32 uint a bitcast f32 uint b
+  end
+  if eq op 133
+    ret ulong bitcast uint mul bitcast f32 uint a bitcast f32 uint b
+  end
+  if eq op 170
+    if eq a b
+      ret 1
+    end
+    ret 0
+  end
+  if eq op 176
+    if lt a b
+      ret 1
+    end
+    ret 0
+  end
+  if eq op 194
+    ret ulong shr uint a and uint b 31
+  end
+  if eq op 196
+    ret ulong shl uint a and uint b 31
+  end
+  if eq op 197
+    ret or a b
+  end
+  if eq op 199
+    ret and a b
+  end
+  fail 4 tbad
+  ret 0
+end
+
+fn spAlu op uint p ulong to void
+  id = get gw add p 2
+  a = spArg p 3
+  if eq op 113
+    put gval id a
+    ret
+  end
+  if eq op 124
+    put gval id and a 0xffffffff
+    ret
+  end
+  b = spArg p 4
+  if eq op 169
+    if eq a 0
+      b = spArg p 5
+    end
+    put gval id b
+    ret
+  end
+  put gval id spMath op a b
+end
+
+fn run_item gid ulong to void
+  ni = get gst 6
+  put gval get gst 8 get gst 4
+  pc = ulong 0
+  while lt pc ni bound 4096
+    op = get giop pc
+    p = ulong get gipos pc
+    if eq op 253
+      ret
+    end
+    if eq op 249
+      pc = ulong get glabel get gw add p 1
+      continue
+    end
+    if eq op 250
+      choice = ulong 2
+      if eq spArg p 1 0
+        choice = 3
+      end
+      pc = ulong get glabel get gw add p choice
+      continue
+    end
+    if ne op 248
+      if lt op 100
+        spMem op p gid
+      else
+        spAlu op p
+      end
+    end
+    pc = add pc 1
+  end
+  fail 4 tbad
+end

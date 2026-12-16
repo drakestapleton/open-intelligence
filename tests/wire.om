@@ -1,0 +1,94 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text ppPass "OMPP01 exact length, finite activations, 65536 half encodings, replay=77 tamper=61\n"
+fn halfGate to bool
+  for i ulong 65536
+    v = uint i
+    if ne and v 0x7c00 0x7c00
+      if ne ppHalf ppExpand v v
+        ret false
+      end
+    end
+  end
+  if ne ppHalf 0x33000000 0
+    ret false
+  end
+  if ne ppHalf 0x33000001 1
+    ret false
+  end
+  if ne ppRound 0x3f808000 16 0x3f80
+    ret false
+  end
+  ret eq ppRound 0x3f818000 16 0x3f82
+end
+fn main to int
+  h = new uchar 100 0
+  frame = new uchar 200 0
+  sid = new uchar 16 1
+  model = new uchar 32 2
+  x = new f32 16 1.5f32
+  y = new f32 16 0.0f32
+  digest = new uchar 32 0
+  if not tileInit 3
+    ret 81
+  end
+  if not halfGate
+    ret 82
+  end
+  if ppHeader h sid model 1 1 16
+    ret 83
+  end
+  if not ppHeader h sid model 1 2 16
+    ret 84
+  end
+  for j ulong 3
+    leWrite h 62 2 add j 1
+    n = ppPack frame h x
+    if or eq n 0 ne n ppLength h
+      ret 85
+    end
+    if ne ppUnpack part frame 0 n h y 0
+      ret 86
+    end
+    if ne get y 7 1.5f32
+      ret 87
+    end
+    if ne ppUnpack part frame 0 sub n 1 h y 61
+      ret 88
+    end
+  end
+  leWrite h 62 2 1
+  k = ppPack frame h x
+  put h 22 1
+  if ne ppUnpack part frame 0 k h y 77
+    ret 89
+  end
+  put h 22 0
+  for i ulong k bound 200
+    put frame i xor get frame i uchar 1
+    if ne ppCheck part frame 0 k h 61
+      ret 90
+    end
+    put frame i xor get frame i uchar 1
+  end
+  put frame 68 xor get frame 68 uchar 1
+  ppDigest part frame 0 sub k 32 digest
+  copyTo frame sub k 32 digest
+  if gt argcnt 1
+    ret ppUnpack part frame 0 k h y
+  end
+  if ne ppUnpack part frame 0 k h y 61
+    ret 91
+  end
+  put frame 68 get h 68
+  leWrite frame 100 4 0x7fc00000
+  ppDigest part frame 0 sub k 32 digest
+  copyTo frame sub k 32 digest
+  if ne ppUnpack part frame 0 k h y 61
+    ret 92
+  end
+  if ne get y 0 1.5f32
+    ret 93
+  end
+  say ppPass
+  ret 0
+end

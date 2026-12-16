@@ -1,0 +1,123 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note From omega-mv 00731162e, src/algebra/phase_twin.om and om/gpu/q36/decode/decode_run.om.
+const PT_PI f64 3.141592653589793
+const PT_TWO_PI f64 6.283185307179586
+const PT_HALF_PI f64 1.5707963267948966
+fn pt_floor x f64 to f64
+  i = long x
+  fi = f64 i
+  if lt x fi
+    ret sub fi 1.0f64
+  end
+  ret fi
+end
+fn pt_wrap_pi x f64 to f64
+  k = pt_floor add div x PT_TWO_PI 0.5f64
+  ret sub x mul k PT_TWO_PI
+end
+
+fn pt_sin_core x f64 to f64
+  x2 = mul x x
+  t = x
+  s = x
+  t = div mul t neg x2 6.0f64
+  s = add s t
+  t = div mul t neg x2 20.0f64
+  s = add s t
+  t = div mul t neg x2 42.0f64
+  s = add s t
+  t = div mul t neg x2 72.0f64
+  s = add s t
+  t = div mul t neg x2 110.0f64
+  s = add s t
+  t = div mul t neg x2 156.0f64
+  s = add s t
+  t = div mul t neg x2 210.0f64
+  s = add s t
+  t = div mul t neg x2 272.0f64
+  ret add s t
+end
+
+fn pt_cos_core x f64 to f64
+  x2 = mul x x
+  t = 1.0f64
+  s = 1.0f64
+  t = div mul t neg x2 2.0f64
+  s = add s t
+  t = div mul t neg x2 12.0f64
+  s = add s t
+  t = div mul t neg x2 30.0f64
+  s = add s t
+  t = div mul t neg x2 56.0f64
+  s = add s t
+  t = div mul t neg x2 90.0f64
+  s = add s t
+  t = div mul t neg x2 132.0f64
+  s = add s t
+  t = div mul t neg x2 182.0f64
+  s = add s t
+  t = div mul t neg x2 240.0f64
+  ret add s t
+end
+
+fn pt_sin x f64 to f64
+  r = pt_wrap_pi x
+  if gt r PT_HALF_PI
+    ret pt_sin_core sub PT_PI r
+  end
+  if lt r neg PT_HALF_PI
+    ret pt_sin_core sub neg PT_PI r
+  end
+  ret pt_sin_core r
+end
+
+fn pt_cos x f64 to f64
+  r = pt_wrap_pi x
+  if gt r PT_HALF_PI
+    ret neg pt_cos_core sub PT_PI r
+  end
+  if lt r neg PT_HALF_PI
+    ret neg pt_cos_core sub neg PT_PI r
+  end
+  ret pt_cos_core r
+end
+fn qdExp x f32 to f32
+v = x
+if gt v 80.0f32
+v = f32 80.0f32
+end
+if lt v neg 80.0f32
+ret 0.0f32
+end
+note x = k * ln(2) + r, |r| <= 0.35
+kf = mul v 1.44269504f32
+ki = int 0
+if ge kf 0.0f32
+ki = int add kf 0.5f32
+else
+ki = int sub kf 0.5f32
+end
+r = sub v mul f32 ki 0.69314718f32
+p = f32 1.0f32
+p = add 1.0f32 mul r mul p 0.16666667f32
+p = add 1.0f32 mul r mul p 0.2f32
+p = add 1.0f32 mul r mul p 0.25f32
+p = add 1.0f32 mul r mul p 0.33333333f32
+p = add 1.0f32 mul r mul p 0.5f32
+p = add 1.0f32 mul r p
+eb = shl uint add ki 127 23
+ret mul p bitcast f32 eb
+end
+
+fn qdSigmoid x f32 to f32
+if ge x 0.0f32
+e = qdExp neg x
+ret div 1.0f32 add 1.0f32 e
+end
+e = qdExp x
+ret div e add 1.0f32 e
+end
+
+fn qdSilu x f32 to f32
+ret mul x qdSigmoid x
+end

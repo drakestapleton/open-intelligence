@@ -1,0 +1,16 @@
+src/gpu/catalog.om
+src/gpu/neon_slot.om
+src/gpu/tile.om
+src/vendor/gpu/spv_compute.om
+src/vendor/gpu/sm_compute.om
+src/gpu/program.om
+src/gpu/xe_compute.om
+src/gpu/device_none.om
+src/gpu/dispatch.om
+src/pipeline/wire_ompp01.om
+src/pipeline/tiny.om
+src/pipeline/shard_store.om
+src/vendor/math/ordered.om
+src/pipeline/stage_exec.om
+src/pipeline/worker.om
+src/pipeline/commands.om

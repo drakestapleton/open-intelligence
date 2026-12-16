@@ -1,0 +1,169 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Build-only static linker. Read a fresh pinned arm64 compiler unit.
+note Accept just the private 640-byte OM-2 frame ABI in neon_slot.om.
+note All new words are locally emitted by the pinned compiler back end.
+global olImage uchar 2097152
+text olChips "compiler/vendor/seed/ng/target/chips.tsv"
+text olApple "apple-m"
+text olGrace "grace-x925"
+text olLinux "arm-linux-a64"
+text olError "incompatible Omega unit, kernel digest, ISA or private NEON slot\n"
+
+fn olRead to ulong
+  n = ulong 0
+  while lt n 2097152 bound 2097152
+    k = read 0 olImage n sub 2097152 n
+    if lt k 0
+      ret 0
+    end
+    if eq k 0
+      ret n
+    end
+    n = add n ulong k
+  end
+  ret 0
+end
+
+fn olWord atByte ulong to ulong
+  w = ulong 0
+  for i ulong 4
+    w = or w shl ulong get olImage add atByte i mul i 8
+  end
+  ret w
+end
+
+fn olSlot p ulong to bool
+  if ne olWord p 0xd2860622
+    ret false
+  end
+  if ne olWord add p 4 0xf2a9e9c2
+    ret false
+  end
+  if ne olWord add p 8 0xf2c9c8a2
+    ret false
+  end
+  if ne olWord add p 12 0xf2e9e922
+    ret false
+  end
+  if ne olWord add p 16 0xeb02001f
+    ret false
+  end
+  if ne olWord add p 20 0x54006041
+    ret false
+  end
+  for i ulong 64
+    for j ulong 6
+      ix = add mul j 64 i
+      addr = add add p 24 mul add mul i 6 j 8
+      if ne olWord addr or 0x39400022 shl add ix 64 10
+        ret false
+      end
+      if ne olWord add addr 4 or 0x39000022 shl ix 10
+        ret false
+      end
+    end
+  end
+  if ne olWord add p 3100 0xd28000e0
+    ret false
+  end
+  ret eq olWord add p 3104 0xd65f03c0
+end
+
+fn olFind n ulong to ulong
+  found = ulong 0
+  if lt n 4096
+    ret 0
+  end
+  for i ulong shr sub n 3108 2 bound 524288
+    pos = mul 4 i
+    if olSlot pos
+      if ne found 0
+        ret 0
+      end
+      found = pos
+    end
+  end
+  ret found
+end
+
+fn olBind profile ulong chip view uchar * digest view uchar * to bool
+  cid = ctFindChip chip len chip
+  if not ofPrepare profile cid
+    ret false
+  end
+  if ne len digest 64
+    ret false
+  end
+  for i ulong 32
+    digit = uint get sh_dig i
+    if ne sh_hexd shr digit 4 get digest mul 2 i
+      ret false
+    end
+    if ne sh_hexd and digit 15 get digest add 1 mul 2 i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn olTarget to bool
+  name = new uchar 32 0
+  if eq olWord 0 0xfeedfacf
+    if or ne olWord 4 0x0100000c ne olWord 12 2
+      ret false
+    end
+    if ne argcnt 1
+      ret false
+    end
+    ret olBind 0 olApple tileNative0
+  end
+  if or ne olWord 0 0x464c457f ne olWord 16 0x00b70002
+    ret false
+  end
+  if eq argcnt 1
+    ret olBind 2 olLinux tileNative2
+  end
+  if ne argcnt 2
+    ret false
+  end
+  if ne ulong argread 1 name 0 32 len olGrace
+    ret false
+  end
+  for i ulong len olGrace bound 32
+    if ne get name i get olGrace i
+      ret false
+    end
+  end
+  ret olBind 1 olGrace tileNative1
+end
+
+fn main to int
+  n = olRead
+  site = olFind n
+  if eq site 0
+    ctWriteAll 2 olError
+    ret 61
+  end
+  if ne ctLoadFile olChips len olChips 0
+    ret 61
+  end
+  if not olTarget
+    ctWriteAll 2 olError
+    ret 61
+  end
+  for i ulong get ta_ninst 0 bound 768
+    w = ulong get ta_code i
+    for j ulong 4
+      put olImage add site add mul 4 i j uchar and shr w mul j 8 255
+    end
+  end
+  done = ulong 0
+  while lt done n bound 2097152
+    k = write 1 olImage done sub n done
+    if le k 0
+      ret 73
+    end
+    done = add done ulong k
+  end
+  ret 0
+end

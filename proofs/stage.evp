@@ -1,0 +1,59 @@
+; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+; No imports. Equality is the inductive family from omega-evidentia's
+; specs/native/induction.evp at the revision in omc.lock.
+inductive Eq@u_1 2 1 1
+  (forall A Sort@u_1 (forall a A (forall b A Prop)))
+ctor Eq.refl@u_1 0
+  (forall A Sort@u_1 (forall a A (Eq@u_1 A a a)))
+recK Eq.rec@u,u_1
+  (forall A Sort@u_1 (forall a A
+    (forall motive (forall b A (forall h (Eq@u_1 A a b) Sort@u))
+      (forall base (motive a (Eq.refl@u_1 A a))
+        (forall b A (forall h (Eq@u_1 A a b) (motive b h)))))))
+
+; A state contains the exact activation bits, a position and the layer caches.
+; Each of a,b,c,d is one admitted deterministic transformation of that state.
+def Pipeline.pair
+  (forall S Type (forall a (forall u S S)
+    (forall b (forall v S S) (forall x S S))))
+  (fun S Type (fun a (forall u S S)
+    (fun b (forall v S S) (fun x S (b (a x))))))
+
+theorem Pipeline.four
+  (forall S Type
+    (forall a (forall u S S) (forall b (forall u S S)
+    (forall c (forall u S S) (forall d (forall u S S)
+    (forall x S
+      (Eq@1 S
+        (Pipeline.pair S (Pipeline.pair S a b) (Pipeline.pair S c d) x)
+        (d (c (b (a x)))))))))))
+  by intro S intro a intro b intro c intro d intro x rfl
+
+; A reply already compared in full can be used by any deterministic logit head.
+theorem Pipeline.logits
+  (forall S Type (forall V Type (forall head (forall u S V)
+    (forall x S (forall y S (forall checked (Eq@1 S x y)
+      (Eq@1 V (head x) (head y))))))))
+  by intro S intro V intro head intro x intro y intro checked exact
+    (Eq.rec@0,1 S x
+      (fun b S (fun h (Eq@1 S x b) (Eq@1 V (head x) (head b))))
+      (Eq.refl@1 V (head x)) y checked)
+
+; If one observation differs, full equality of the two replies is impossible.
+def Pipeline.Void Prop (forall P Prop P)
+
+theorem Pipeline.alteredLane
+  (forall S Type (forall W Type (forall read (forall a S W)
+    (forall x S (forall y S
+      (forall mismatch (forall h (Eq@1 W (read x) (read y)) Pipeline.Void)
+        (forall checked (Eq@1 S x y) Pipeline.Void)))))))
+  by intro S intro W intro read intro x intro y intro mismatch intro checked exact
+    (mismatch (Pipeline.logits S W read x y checked))
+
+; Routing must compare the counter with the committed next position.
+; The caller supplies distinct old and next positions (no wrap).
+theorem Pipeline.replayed
+  (forall I Type (forall old I (forall next I
+    (forall distinct (forall eq (Eq@1 I old next) Pipeline.Void)
+      (forall replay (Eq@1 I old next) Pipeline.Void)))))
+  by intro I intro old intro next intro distinct intro replay exact (distinct replay)

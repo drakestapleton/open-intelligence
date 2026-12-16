@@ -1,0 +1,364 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text cmdLayer "layer"
+text cmdSendLayer "send-layer"
+text cmdReceiveLayer "receive-layer"
+text cmdInspect "slice"
+text cmdStage "stage"
+text cmdLogits "logits"
+text cmdSplit "pipeline"
+text cmdAudit "--audit"
+text cmdTile "tile"
+text cmdModel "model"
+text cmdCertificate "certificate"
+text cmdCheckTile "check"
+text cmdInfo "info"
+text cmdNative "local"
+text cmdSim "--simulate"
+text cmdDevice "--device"
+text cmdProfiles "--profiles"
+text msgUnavailable "Requested GPU profile unavailable. Check the driver build, device and indices.\n"
+text cmdProgram "program"
+text cmdReference "--reference"
+text msgProfile "profile="
+text msgPlan " schedule="
+text msgCert " om3c01="
+text msgCode " payload="
+text msgModel "model="
+text msgLayer "layer="
+text msgHead " layers=4 hidden=16 context=64 vocab=32\n"
+text tinyHelp "  model | layer DIRECTORY INDEX | slice DIRECTORY FIRST LIMIT\n  send-layer DIRECTORY INDEX | receive-layer DIRECTORY INDEX\n  logits DIRECTORY STEPS TOKEN [--reference | --simulate CHIP | --device CHIP [PLATFORM DEVICE]]\n  pipeline FIFO_DIRECTORY STEPS TOKEN [--profiles A B C D | --simulate A B C D] [--audit]\n  stage DIRECTORY FIRST LIMIT [--simulate CHIP | --device CHIP [PLATFORM DEVICE]] < requests > replies\n  tile CHIP info|certificate|check|program\n  Use builtin for the four-layer test model. LIMIT is exclusive.\n  --simulate interprets compiled amd-rdna4, intel-xe2-spv, intel-xe2 or sm121 code on CPU.\n  --device requires the matching opt-in Linux build. A missing device returns 69.\n"
+
+fn tileCli to int
+  c = new uchar 96 0
+  code = new uchar 65536 0
+  h = new uchar 32 0
+  if ne argcnt 4
+    ret 64
+  end
+  t = tileTarget 2
+  if optIs 2 cmdNative
+    t = tileLocalId
+  end
+  if not tileInit t
+    ret 64
+  end
+  for i ulong 96
+    put c i get tileC i
+  end
+  if optIs 3 cmdCertificate
+    say c
+    ret 0
+  end
+  if optIs 3 cmdProgram
+    if not programLoad t
+      ret 64
+    end
+    n = get oiProgram 1
+    for i ulong n bound 32768
+      put code i get gspv i
+    end
+    if not sendAllBytes 1 part code 0 n
+      ret 73
+    end
+    ret 0
+  end
+  if optIs 3 cmdCheckTile
+    n = readToEnd 0 code
+    if le n 0
+      ret 61
+    end
+    if not tileCodeOK part code 0 ulong n
+      ret 61
+    end
+    ret 0
+  end
+  if not optIs 3 cmdInfo
+    ret 64
+  end
+  say msgProfile
+  printNum t
+  say msgPlan
+  printNum get tileInfo 1
+  say msgCert
+  hashBytes c h
+  displayKey h
+  say msgCode
+  for i ulong 32
+    put h i get tileCodeSha i
+  end
+  displayKey h
+  say lf
+  ret 0
+end
+
+fn tinyShow to int
+  h = new uchar 32 0
+  if not tinyIdentity h
+    ret 61
+  end
+  say msgModel
+  displayKey h
+  say msgHead
+  for i ulong 4
+    if not tinyPin i h
+      ret 61
+    end
+    say msgLayer
+    printNum i
+    say ppPin
+    displayKey h
+    say lf
+  end
+  ret 0
+end
+
+fn tinySlice dir view uchar * lo ulong hi ulong to int
+  w = new uchar 10880 0
+  h = new uchar 32 0
+  rc = tinyLoad dir lo hi w
+  if ne rc 0
+    ret rc
+  end
+  for i ulong 4
+    if ne get stageLoaded i 0
+      if not tinyPin i h
+        ret 61
+      end
+      say msgLayer
+      printNum i
+      say ppBytes
+      printNum get stageLoaded i
+      say ppPin
+      displayKey h
+      say lf
+    end
+  end
+  ret 0
+end
+
+fn tinyGreedy logits view f32 32 to ulong
+  best = ulong 0
+  for i ulong 32
+    if gt get logits i get logits best
+      best = i
+    end
+  end
+  ret best
+end
+
+fn tinyForward pos ulong x edit f32 16 fds view int 8 sid view uchar 16 w view uchar * to int
+  if lt get fds 0 0
+    ret tinyRun 0 4 pos w x
+  end
+  ret ppSplit sid pos fds x w
+end
+
+fn tinyGenerate n ulong token ulong fds view int 8 w view uchar * to int
+  x = new f32 16 0.0f32
+  logits = new f32 32 0.0f32
+  raw = new uchar 128 0
+  sid = new uchar 16 0
+  if or eq n 0 or gt n TINY_CONTEXT ge token TINY_VOCAB
+    ret 64
+  end
+  if not entropy sid
+    ret 73
+  end
+  tinyReset
+  for pos ulong n bound 64
+    tinyEmbed token x
+    rc = tinyForward pos x fds sid w
+    if ne rc 0
+      ret rc
+    end
+    tinyLogits x logits
+    tinyLogBytes logits raw
+    say raw
+    token = tinyGreedy logits
+  end
+  ret 0
+end
+
+fn tinyLocal dir view uchar * n ulong token ulong to int
+  fds = new int 8 0
+  w = new uchar 10880 0
+  put fds 0 -1
+  rc = tinyLoad dir 0 4 w
+  if ne rc 0
+    ret rc
+  end
+  ret tinyGenerate n token fds w
+end
+fn tinyPipeline dir view uchar * n ulong token ulong audit bool to int
+  fds = new int 8 0
+  w = new uchar 10880 0
+  for j ulong 8
+    put fds j -1
+  end
+  amount = ulong 0
+  if audit
+    if ne tinyLoad smallBuiltin 0 4 w 0
+      ret 61
+    end
+    amount = len w
+  end
+  if not ppOpen dir fds
+    ppClose fds
+    ret 73
+  end
+  rc = tinyGenerate n token fds part w 0 amount
+  ppClose fds
+  ret rc
+end
+
+fn splitCli dir view uchar * a ulong b ulong to int
+  if or gt a 64 or eq a 0 gt b 31
+    ret 64
+  end
+  put workerPlan 0 0
+  if eq argcnt 5
+    ret tinyPipeline dir a b false
+  end
+  if and eq argcnt 6 optIs 5 cmdAudit
+    ret tinyPipeline dir a b true
+  end
+  if or lt argcnt 10 gt argcnt 11
+    ret 64
+  end
+  if not or optIs 5 cmdSim optIs 5 cmdProfiles
+    ret 64
+  end
+  if and eq argcnt 11 not optIs 10 cmdAudit
+    ret 64
+  end
+  for i ulong 4
+    id = tileTarget add i 6
+    if optIs add i 6 cmdNative
+      id = tileLocalId
+    end
+    if and optIs 5 cmdSim or lt id 3 gt id 6
+      ret 64
+    end
+    if ge id 8
+      ret 64
+    end
+    if not programPin i id
+      ret 61
+    end
+  end
+  put workerPlan 0 1
+  if not tileInit 7
+    ret 61
+  end
+  ret tinyPipeline dir a b eq argcnt 11
+end
+
+fn tinyChoice to int
+  if eq argcnt 5
+    ret 0
+  end
+  if and eq argcnt 6 optIs 5 cmdReference
+    if not tileInit 7
+      ret 61
+    end
+    ret 0
+  end
+  if and eq argcnt 7 optIs 5 cmdSim
+    if not programSim tileTarget 6
+      ret 64
+    end
+    ret 0
+  end
+  if not optIs 5 cmdDevice
+    ret 64
+  end
+  if eq argcnt 7
+    ret programDevice tileTarget 6 0 0
+  end
+  if eq argcnt 9
+    ret programDevice tileTarget 6 optNum 7 63 optNum 8 63
+  end
+  ret 64
+end
+fn tinyCli dir view uchar * to int
+  if and eq argcnt 4 optIs 1 cmdSendLayer
+    ret tinySend dir optNum 3 3
+  end
+  if and eq argcnt 4 optIs 1 cmdReceiveLayer
+    ret tinyReceive dir optNum 3 3 true
+  end
+  if and eq argcnt 4 optIs 1 cmdLayer
+    ret tinyExport dir optNum 3 3
+  end
+  if lt argcnt 5
+    ret 64
+  end
+  if not tileLocal
+    ret 61
+  end
+  a = optNum 3 64
+  b = optNum 4 31
+  if optIs 1 cmdSplit
+    ret splitCli dir a b
+  end
+  if optIs 1 cmdInspect
+    if ne argcnt 5
+      ret 64
+    end
+    ret tinySlice dir a b
+  end
+  if optIs 1 cmdLogits
+    if or eq a 0 or gt a 64 gt b 31
+      ret 64
+    end
+  else
+    if or not optIs 1 cmdStage or ge a b gt b 4
+      ret 64
+    end
+  end
+  rc = tinyChoice
+  if ne rc 0
+    if eq rc 69
+      n = write 2 msgUnavailable 0 len msgUnavailable
+    end
+    ret rc
+  end
+  if and ne get tileInfo 0 7 eq get tileInfo 2 0
+    ret programEnd 64
+  end
+  if optIs 1 cmdLogits
+    ret programEnd tinyLocal dir a b
+  end
+  ret programEnd tinyWorker dir a b
+end
+
+fn computeCli to int
+  dir = new uchar 4096 0
+  if optIs 1 cmdTile
+    ret tileCli
+  end
+  if and eq argcnt 2 optIs 1 cmdModel
+    ret tinyShow
+  end
+  if lt argcnt 3
+    ret 64
+  end
+  k = argread 2 dir 0 len dir
+  if or le k 0 gt k 4069
+    ret 64
+  end
+  ret tinyCli part dir 0 ulong k
+end
+
+fn computeCommand to bool
+  if or optIs 1 cmdSendLayer optIs 1 cmdReceiveLayer
+    ret true
+  end
+  if or optIs 1 cmdTile optIs 1 cmdModel
+    ret true
+  end
+  if or optIs 1 cmdStage optIs 1 cmdLayer
+    ret true
+  end
+  ret or optIs 1 cmdInspect or optIs 1 cmdLogits optIs 1 cmdSplit
+end

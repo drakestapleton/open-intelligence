@@ -1,0 +1,54 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text tilePass "OM3C01 chip_profiles=8 recipe=7 E2M1=16 E4M3=256 tamper=61\n"
+fn main to int
+  row = new uchar 24 0
+  x = new f32 16 0.0f32
+  cert = new uchar 96 0
+  for t ulong 8
+    if not tileInit t
+      ret 61
+    end
+    for i ulong 96
+      put cert i get tileC i
+    end
+    put cert 48 xor get cert 48 uchar 1
+    if tileValid cert
+      ret 66
+    end
+  end
+  if tileInit 8
+    ret 67
+  end
+  if not tileInit 7
+    ret 68
+  end
+  if gt argcnt 1
+    if tileCodeOK cert
+      ret 62
+    end
+    ret 61
+  end
+  for k ulong 16
+    put x k 1.0f32
+  end
+  for i ulong 8
+    put row i 0x22
+    put row add 12 i 0xaa
+  end
+  put row 8 127
+  put row 20 126
+  if ne tileRow row x 0.5f32 0.25f32 6.0f32
+    ret 69
+  end
+  if ne tileFp8 56 1.0f32
+    ret 70
+  end
+  if fpFinite tileFp8 127
+    ret 71
+  end
+  if ne bitcast uint tileMx4 0x80 1 0x80000000
+    ret 72
+  end
+  say tilePass
+  ret 0
+end

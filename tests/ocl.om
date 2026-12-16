@@ -1,0 +1,93 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text fakePass "OpenCL test slot PASS profiles=2 simulated lanes=32 faults=25 leaks=0\n"
+
+fn oclCase id ulong mode ulong failAt ulong to int
+  w = new uchar 2720 0
+  x = new f32 16 0.0f32
+  y = new f32 16 0.0f32
+  for i ulong 22
+    put fakeCalls i 0
+  end
+  for j ulong 3
+    put fakeWrites j 0
+  end
+  put fakeMode 0 mode
+  put fakeMode 1 id
+  put fakeMode 3 failAt
+  requireCl eq get fakeMode 2 0
+  requireCl programSpv id
+  requireCl eq tinyLoad smallBuiltin 2 3 w 0
+  rc = programDevice id 0 0
+  if eq rc 0
+    tinyEmbed 5 x
+    if not programRun part w 0 384 x y qdSigmoid get x 0
+      rc = 61
+    end
+    rc = programEnd rc
+  end
+  for j ulong 9
+    requireCl eq get fakeLive j 0
+    requireCl eq get oclObj j 0
+  end
+  requireCl eq get fakeMode 2 0
+  if gt failAt 0
+    requireCl gt get fakeCalls failAt 0
+  end
+  ret rc
+end
+fn oclAbort to void
+  w = new uchar 2720 0
+  x = new f32 16 0.0f32
+  y = new f32 16 0.0f32
+  for i ulong 22
+    put fakeCalls i 0
+  end
+  put fakeMode 0 5
+  put fakeMode 1 4
+  put fakeMode 3 0
+  requireCl programSpv 4
+  requireCl eq tinyLoad smallBuiltin 0 1 w 0
+  requireCl eq programDevice 4 0 0 0
+  tinyReset
+  tinyEmbed 3 x
+  tinyEmbed 3 y
+  requireCl eq tinyRun 0 1 0 w x 61
+  requireCl tinyEqual x y
+  requireCl eq get fakeCalls 15 1
+  requireCl eq get tinyClock 0 0
+  for i ulong 16
+    requireCl eq get tinyK i 0.0f32
+    requireCl eq get tinyV i 0.0f32
+  end
+  requireCl eq programEnd 61 61
+  requireCl eq get fakeMode 2 0
+end
+fn main to int
+  if gt argcnt 1
+    ret oclCase 4 5 0
+  end
+  requireCl eq oclCase 4 0 0 0
+  requireCl eq oclCase 3 0 0 0
+  for i ulong 7
+    mode = add i 1
+    rc = oclCase 4 mode 0
+    if or eq mode 5 eq mode 6
+      requireCl eq rc 61
+    else
+      requireCl eq rc 69
+    end
+  end
+  for op ulong 22
+    if and ne op 0 and ne op 2 and ne op 10 ne op 12
+      rc = oclCase 4 0 op
+      if and ge op 14 le op 16
+        requireCl eq rc 61
+      else
+        requireCl eq rc 69
+      end
+    end
+  end
+  oclAbort
+  say fakePass
+  ret 0
+end

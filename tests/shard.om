@@ -1,0 +1,35 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text shardPass " layer=2 bytes=2984 others=0 corrupt=61\n"
+fn main to int
+  s = new uchar 2984 0
+  model = new uchar 32 0
+  w = new uchar 2720 0
+  if ne tinyLoad smallBuiltin 2 3 w 0
+    ret 80
+  end
+  if ne get stageLoaded 2 2984
+    ret 81
+  end
+  if ne or get stageLoaded 0 or get stageLoaded 1 get stageLoaded 3 0
+    ret 82
+  end
+  if not tinyMake 2 s
+    ret 83
+  end
+  if or not tinyChecked 2 s tinyChecked 3 s
+    ret 84
+  end
+  put s 270 xor get s 270 uchar 1
+  if gt argcnt 1
+    ret tinyAdmit 2 s
+  end
+  if ne tinyAdmit 2 s 61
+    ret 85
+  end
+  if not tinyIdentity model
+    ret 86
+  end
+  displayKey model
+  say shardPass
+  ret 0
+end

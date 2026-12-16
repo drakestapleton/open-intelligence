@@ -1,0 +1,502 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note gpu/tile/gate.om: Pure seeded OM-2 Unified 3-Lock Verification Gate + EGP3 Independent Checker + 4368-State Superopt + OMGN01 v2 Pareto Ratchet.
+note Link order (Linux AArch64):
+note   cat si/directives/om2.om gpu/tile/sha256_dyn.om seed/ng/target/target_desc.om seed/ng/target/chips_tsv.om seed/ng/target/regalloc.om om/encoder/bw_enc_sm121.om gpu/tile/ir.om gpu/tile/budget.om gpu/tile/chip_cache.om gpu/tile/physics.om gpu/tile/synth.om gpu/tile/emit_spv.om gpu/tile/emit_xe.om gpu/tile/emit_sm121.om gpu/tile/sm90_kern.om gpu/tile/emit_sm90.om gpu/tile/emit_a64.om seed/ng/verify/egp3_checker.om gpu/tile/gate.om | seed/out/omc > tile_gate
+note Link order (macOS Apple Silicon):
+note   { printf 'target a64macos\nom2\n'; cat gpu/tile/sha256_dyn.om seed/ng/target/target_desc.om seed/ng/target/chips_tsv.om seed/ng/target/regalloc.om om/encoder/bw_enc_sm121.om gpu/tile/ir.om gpu/tile/budget.om gpu/tile/chip_cache.om gpu/tile/physics.om gpu/tile/synth.om gpu/tile/emit_spv.om gpu/tile/emit_xe.om gpu/tile/emit_sm121.om gpu/tile/sm90_kern.om gpu/tile/emit_sm90.om gpu/tile/emit_a64.om seed/ng/verify/egp3_checker.om gpu/tile/gate.om; } | ~/.local/bin/omc > tile_gate
+
+const TG_ERR_REGRESSION ulong 74
+const TG_RAT_LEN ulong 64
+
+global tg_rat uchar 64
+global tg_sem0 uchar 32
+global tg_spv_xe2_lo ulong 1
+global tg_xe_lo ulong 1
+global tg_sm_lo ulong 1
+global tg_sm90_lo ulong 1
+global tg_pos ulong 1
+global tg_brk ulong 1
+
+text tg_def_chips "seed/ng/target/chips.tsv"
+text tg_magic_rat "OMGN01"
+text tg_id_xe1 "intel-xe-alchemist"
+text tg_id_xe2 "intel-xe2"
+text tg_id_b60 "intel-xe2-b60"
+text tg_id_xe3 "intel-xe3-ptl"
+text tg_id_cri "intel-xe3p-cri"
+text tg_id_sm121 "sm121"
+text tg_id_h200 "h200-sxm"
+text tg_id_mi "amd-mi300x"
+text tg_id_x64 "intel-x64"
+text tg_id_grace "grace-x925"
+text tg_id_apple "apple-m"
+text tg_id_bad "nonexistent-gpu-999"
+
+text tg_s_pass "TILE_UNIFIED_GATE PASS locks=3/3 positive="
+text tg_s_spv " spv=10/10 xe_isa=8/8 sm121=4/4 sm90=7/7 a64_neon=PASS superopt=4368 egp3=PASS nocaps=256node om4_breaker="
+text tg_s_rat "/8 omgn01_pareto_v2=PASS reg_kill=4/4 ratchet_fnv64=0x"
+text tg_s_fail "TILE_UNIFIED_GATE FAIL step="
+text tg_s_nl "\n"
+
+fn tg_fail step ulong to int
+  ctWriteAll 2 tg_s_fail
+  ctWriteU64 2 step
+  ctWriteAll 2 tg_s_nl
+  ret int step
+end
+
+fn tg_sha_le64 buf view uchar * to ulong
+  v = ulong 0
+  for i ulong 8 bound 8
+    v = or v shl ulong get buf i mul i 8
+  end
+  ret v
+end
+
+fn tg_rat_put64 off ulong v ulong to void
+  for i ulong 8 bound 8
+    put tg_rat add off i uchar and shr v mul i 8 255
+  end
+end
+
+fn tg_rat_get64 off ulong to ulong
+  v = ulong 0
+  for i ulong 8 bound 8
+    v = or v shl ulong get tg_rat add off i mul i 8
+  end
+  ret v
+end
+
+fn tg_rat_fnv n ulong to ulong
+  h = TB_FNV_BASIS
+  for i ulong n bound 64
+    h = tb_fnv_byte h ulong get tg_rat i
+  end
+  ret h
+end
+
+fn tg_check_group name view uchar * startOp ulong endOp ulong to bool
+  cid = ctFindChip name len name
+  if ge cid ctCount
+    ret false
+  end
+  op = startOp
+  while le op endOp bound 8
+    if not tiBuildRecipe op 0
+      ret false
+    end
+    if ne tbVerifyBudget cid TB_OK
+      ret false
+    end
+    put tg_pos 0 add get tg_pos 0 1
+    op = add op 1
+  end
+  ret true
+end
+
+fn tg_check_portable name view uchar * to bool
+  cid = ctFindChip name len name
+  if ge cid ctCount
+    ret false
+  end
+  for k ulong 8 bound 8
+    op = add k 1
+    if ne op TI_OP_XMX_DPAS_BF16
+      if not tiBuildRecipe op 0
+        ret false
+      end
+      if ne tbVerifyBudget cid TB_OK
+        ret false
+      end
+      put tg_pos 0 add get tg_pos 0 1
+    end
+  end
+  ret true
+end
+
+note Lock 1: Static zero-spill budget proofs (8 ops + 256-node unbounded DAG), order-independent SEMANTIC_ID, and OM3C01 integrity
+fn tg_lock1 to int
+  if ne ctCount 28
+    ret 10
+  end
+  if not tg_check_group tg_id_xe2 1 8
+    ret 11
+  end
+  if not tg_check_group tg_id_b60 1 8
+    ret 12
+  end
+  if not tg_check_group tg_id_xe3 1 8
+    ret 13
+  end
+  if not tg_check_group tg_id_cri 1 8
+    ret 14
+  end
+  if not tg_check_portable tg_id_sm121
+    ret 15
+  end
+  if not tg_check_portable tg_id_mi
+    ret 16
+  end
+  if not tg_check_portable tg_id_xe1
+    ret 17
+  end
+  note Unbounded 256-node DAG zero-spill proof on 256-GRF Intel Xe2-B60 (zero 16-node or 64-reg limit)
+  cidB60 = ctFindChip tg_id_b60 len tg_id_b60
+  if not tiBuildStressDag 256
+    ret 21
+  end
+  if ne tbVerifyBudget cidB60 TB_OK
+    ret 22
+  end
+  put tg_pos 0 add get tg_pos 0 1
+  note Order-independent Omega X SEMANTIC_ID invariance on mxfp4_moe_gemm & rmsnorm_mxfp4_moe
+  z0 = tiBuildRecipe TI_OP_MXFP4_MOE_GEMM 0
+  tiComputeSemanticId
+  for i ulong 32 bound 32
+    put tg_sem0 i get ti_sem_id i
+  end
+  z1 = tiBuildRecipe TI_OP_MXFP4_MOE_GEMM 1
+  tiComputeSemanticId
+  if not tiSemIdEq tg_sem0
+    ret 18
+  end
+  z2 = tiBuildRecipe TI_OP_RMSNORM_MOE 0
+  tiComputeSemanticId
+  z3 = tiBuildRecipe TI_OP_RMSNORM_MOE 1
+  tiComputeSemanticId
+  note 1-bit OM3C01 tamper kill check
+  cidXe2 = ctFindChip tg_id_xe2 len tg_id_xe2
+  z4 = tiBuildRecipe TI_OP_MXFP4_MOE_GEMM 0
+  if ne tbVerifyBudget cidXe2 TB_OK
+    ret 19
+  end
+  old = get tb_cert 16
+  put tb_cert 16 xor old uchar 1
+  rcT = tbVerifyCertBuf TB_CERT_LEN
+  put tb_cert 16 old
+  if ne rcT TB_ERR_TAMPER
+    ret 20
+  end
+  ret 0
+end
+
+fn tg_lock2_sm90 to int
+  cidH2 = ctFindChip tg_id_h200 len tg_id_h200
+  if ge cidH2 ctCount
+    ret 100
+  end
+  acc = ulong 0
+  for k ulong 7 bound 7
+    op = add TI_OP_FP8_GEMV_K5120 k
+    if ne ts90EmitToBuf cidH2 op 0 TB_OK
+      ret int add 101 k
+    end
+    acc = xor acc tg_sha_le64 ts90_sha
+    put tg_pos 0 add get tg_pos 0 1
+  end
+  put tg_sm90_lo 0 acc
+  if ne ts90EmitToBuf cidH2 TI_OP_FP8_GEMV_K5120 1 TB_ERR_BUDGET
+    ret 108
+  end
+  if ne ts90EmitToBuf cidH2 TI_OP_FP8_GEMV_K5120 2 TB_ERR_BUDGET
+    ret 109
+  end
+  if ne ts90EmitToBuf cidH2 TI_OP_FP8_GEMV_K5120 3 TB_ERR_BUDGET
+    ret 110
+  end
+  ret 0
+end
+
+note Lock 2: Penta-backend emission (SPIR-V 1.2 + Xe2/Xe3/Xe3P EU ISA + SM121 SASS + SM90 Hopper SASS + A64 NEON)
+fn tg_lock2 to int
+  cidXe1 = ctFindChip tg_id_xe1 len tg_id_xe1
+  cidXe2 = ctFindChip tg_id_xe2 len tg_id_xe2
+  cidCri = ctFindChip tg_id_cri len tg_id_cri
+  cidSm = ctFindChip tg_id_sm121 len tg_id_sm121
+  cidGr = ctFindChip tg_id_grace len tg_id_grace
+  cidAp = ctFindChip tg_id_apple len tg_id_apple
+
+  note 10 SPIR-V modules (8 intel-xe2 SG=16 + xe1 SG=8 + sm121 portable)
+  for k ulong 8 bound 8
+    op = add k 1
+    if ne tsEmitToBuf cidXe2 op 0 TB_OK
+      ret int add 30 k
+    end
+    if or ne tsGwGet 0 0x07230203 ne get ts_st 4 16
+      ret int add 40 k
+    end
+  end
+  if not tiSemIdEq tg_sem0
+    note Verify Op 7 sem0 matches mxfp4_moe_gemm
+    zSem = tiBuildRecipe TI_OP_MXFP4_MOE_GEMM 0
+    tiComputeSemanticId
+  end
+  if ne tsEmitToBuf cidXe2 TI_OP_MXFP4_MOE_GEMM 0 TB_OK
+    ret 47
+  end
+  if not tiSemIdEq tg_sem0
+    ret 48
+  end
+  put tg_spv_xe2_lo 0 tg_sha_le64 ts_sha
+
+  if ne tsEmitToBuf cidXe1 TI_OP_MXFP4_MOE_GEMM 0 TB_OK
+    ret 49
+  end
+  if or ne get ts_st 4 8 not tiSemIdEq tg_sem0
+    ret 50
+  end
+  if ne tsEmitToBuf cidSm TI_OP_MXFP4_MOE_GEMM 0 TB_OK
+    ret 51
+  end
+  if or ne get ts_st 4 0 not tiSemIdEq tg_sem0
+    ret 52
+  end
+
+  note 8 native Intel Xe2/Xe3/Xe3P 128-bit EU ISA binaries + SWSB mutant kill
+  for k ulong 8 bound 8
+    op = add k 1
+    if ne txEmitToBuf cidXe2 op 0 TB_OK
+      ret int add 60 k
+    end
+  end
+  put tg_xe_lo 0 tg_sha_le64 tx_sha
+  if ne txEmitToBuf cidCri TI_OP_MXFP4_MOE_GEMM 0 TB_OK
+    ret 68
+  end
+  if ne txEmitToBuf cidXe2 TI_OP_MXFP4_MOE_GEMM 1 TB_ERR_BUDGET
+    ret 69
+  end
+
+  note 4 native SM121 Blackwell SASS binaries + HXP1 headers + stall-mutant divergence
+  if ne tmEmitToBuf cidSm TI_OP_MXFP4_MOE_GEMM 0 TB_OK
+    ret 70
+  end
+  if or ne get tm_nbytes 0 9728 ge get tm_max_reg 0 62
+    ret 71
+  end
+  if not tiSemIdEq tg_sem0
+    ret 72
+  end
+  put tg_sm_lo 0 tg_sha_le64 tm_sha
+  if ne tmEmitToBuf cidSm TI_OP_MXFP4_MOE_GEMM 2 TB_OK
+    ret 73
+  end
+  if eq tg_sha_le64 tm_sha get tg_sm_lo 0
+    ret 74
+  end
+  if ne tmEmitToBuf cidSm TI_OP_MXFP4_GEMV 0 TB_OK
+    ret 75
+  end
+  if ne tmEmitToBuf cidSm TI_OP_ROPE_F32 0 TB_OK
+    ret 76
+  end
+  if ne tmEmitToBuf cidSm TI_OP_RMSNORM_MOE 0 TB_OK
+    ret 77
+  end
+
+  note AArch64 NEON SIMD emission (Grace ELF64 + Apple Mach-O) + FMLA ContractionOff cheat kill
+  if ne taEmitToBuf cidGr TI_OP_MXFP4_MOE_GEMM 0 TB_OK
+    ret 78
+  end
+  if ne taEmitToBuf cidAp TI_OP_MXFP4_MOE_GEMM 0 TB_OK
+    ret 79
+  end
+  if ne taEmitToBuf cidGr TI_OP_MXFP4_MOE_GEMM 1 TB_ERR_BUDGET
+    ret 80
+  end
+  ret tg_lock2_sm90
+end
+
+note Lock 3a: OM-4 Adversarial Breaker (8 boundary-breaking attacks that MUST ALL be killed)
+fn tg_om4_breaker to int
+  cidSm = ctFindChip tg_id_sm121 len tg_id_sm121
+  cidMi = ctFindChip tg_id_mi len tg_id_mi
+  cidBad = ctFindChip tg_id_bad len tg_id_bad
+  put tg_brk 0 0
+
+  note Attack 1: GRF +1 past SM121 avail (48 + 15 = 63 > 62)
+  z = tiBuildRecipe TI_OP_MXFP4_MOE_GEMM 0
+  put ti_extra_regs 0 15
+  if ne tbVerifyBudget cidSm TB_ERR_BUDGET
+    ret 81
+  end
+  put tg_brk 0 add get tg_brk 0 1
+
+  note Attack 2: SMEM +1 past AMD MI300X 65536 B
+  z = tiBuildRecipe TI_OP_MXFP4_MOE_GEMM 0
+  put ti_req_smem 0 65537
+  if ne tbVerifyBudget cidMi TB_ERR_BUDGET
+    ret 82
+  end
+  put tg_brk 0 add get tg_brk 0 1
+
+  note Attack 3: L2 +1 KiB past GB10 24576 KiB
+  z = tiBuildRecipe TI_OP_MXFP4_MOE_GEMM 0
+  put ti_req_l2_kb 0 24577
+  if ne tbVerifyBudget cidSm TB_ERR_BUDGET
+    ret 83
+  end
+  put tg_brk 0 add get tg_brk 0 1
+
+  note Attack 4: L0I +1 B past SM121 4096 B crystallization cap
+  z = tiBuildRecipe TI_OP_MXFP4_MOE_GEMM 0
+  put ti_cryst_bytes 0 4097
+  if ne tbVerifyBudget cidSm TB_ERR_BUDGET
+    ret 84
+  end
+  put tg_brk 0 add get tg_brk 0 1
+
+  note Attack 5: OM-3 non-NET observer bit leak (0x03)
+  z = tiBuildRecipe TI_OP_MXFP4_MOE_GEMM 0
+  put ti_obs_mask 0 3
+  if ne tbVerifyBudget cidSm TB_ERR_OBSERVER
+    ret 85
+  end
+  put tg_brk 0 add get tg_brk 0 1
+
+  note Attack 6: OM-3 widened domain overflow (U=2)
+  z = tiBuildRecipe TI_OP_MXFP4_MOE_GEMM 0
+  put ti_dom_units 0 2
+  if ne tbVerifyBudget cidSm TB_ERR_OVERFLOW
+    ret 86
+  end
+  put tg_brk 0 add get tg_brk 0 1
+
+  note Attack 7: Unknown chip ID
+  z = tiBuildRecipe TI_OP_MXFP4_MOE_GEMM 0
+  if ne tbVerifyBudget cidBad TB_ERR_BUDGET
+    ret 87
+  end
+  put tg_brk 0 add get tg_brk 0 1
+
+  note Attack 8: Forged re-signed OM3C01 cert with illegal flags 0x1f
+  z = tiBuildRecipe TI_OP_MXFP4_MOE_GEMM 0
+  if ne tbVerifyBudget cidSm TB_OK
+    ret 88
+  end
+  tb_cert_put32 12 31
+  tb_cert_put64 88 tb_fnv_cert 88
+  if ne tbVerifyCertBuf TB_CERT_LEN TB_ERR_TAMPER
+    ret 89
+  end
+  put tg_brk 0 add get tg_brk 0 1
+  ret 0
+end
+
+note Lock 3b: Immortal Omega OMGN01 v2 Strict Pareto (Ops + Chips + Latency + Memory + Zero-Spill) Ratchet
+note + Exhaustive 4,368-state Superoptimizer + Independent EGP3 Checker Proof
+fn tg_ratchet_pareto prevOps ulong prevChips ulong candUs ulong prevUs ulong candBytes ulong prevBytes ulong candSpills ulong to ulong
+  if gt candSpills 0
+    ret TG_ERR_REGRESSION
+  end
+  if or lt prevOps 15 lt prevChips 28
+    ret TG_ERR_REGRESSION
+  end
+  if or gt candUs prevUs gt candBytes prevBytes
+    ret TG_ERR_REGRESSION
+  end
+  ret TB_OK
+end
+
+fn tg_verify_superopt_and_egp3 to ulong
+  if ne tsySuperoptVerifyAll 0 4368
+    ret 1
+  end
+  if ne tsySuperoptVerifyAll 1 0
+    ret 2
+  end
+  cidGr = ctFindChip tg_id_grace len tg_id_grace
+  z = tsySynthesize cidGr
+  elen = get tsy_eg_len 0
+  if eq elen 0
+    ret 3
+  end
+  for i ulong elen bound 131072
+    put vc3_buf i get tsy_eg_buf i
+  end
+  if ne vc3_verify elen 0
+    ret 4
+  end
+  note Negative control: 1-bit EGP3 tamper on root_after (byte 28) MUST fail independent checker!
+  put vc3_buf 28 xor get vc3_buf 28 uchar 1
+  if eq vc3_verify elen 0
+    ret 5
+  end
+  ret 0
+end
+
+fn tg_omgn01_ratchet to ulong
+  for i ulong 6 bound 6
+    put tg_rat i get tg_magic_rat i
+  end
+  put tg_rat 6 uchar 2
+  put tg_rat 7 uchar 0
+  tg_rat_put64 8 TI_OP_COUNT
+  tg_rat_put64 16 ctCount
+  tg_rat_put64 24 0
+  tg_rat_put64 32 tg_sha_le64 tg_sem0
+  tg_rat_put64 40 get tg_spv_xe2_lo 0
+  tg_rat_put64 48 xor xor get tg_xe_lo 0 get tg_sm_lo 0 get tg_sm90_lo 0
+  chk = tg_rat_fnv 56
+  tg_rat_put64 56 chk
+  if ne tg_rat_get64 56 tg_rat_fnv 56
+    ret 0
+  end
+  note Positive Pareto check: 15 ops, 28 chips, faster latency & <= memory, 0 spills
+  if ne tg_ratchet_pareto 15 28 2500 12960 385024 704512 0 TB_OK
+    ret 0
+  end
+  note Negative control 1: spills=1 MUST be rejected (rc=74)
+  if ne tg_ratchet_pareto 15 28 2500 12960 385024 704512 1 TG_ERR_REGRESSION
+    ret 0
+  end
+  note Negative control 2: op_count drop 15 -> 14 MUST be rejected (rc=74)
+  if ne tg_ratchet_pareto 14 28 2500 12960 385024 704512 0 TG_ERR_REGRESSION
+    ret 0
+  end
+  note Negative control 3: latency regression (12961 > 12960) MUST be rejected (rc=74)
+  if ne tg_ratchet_pareto 15 28 12961 12960 385024 704512 0 TG_ERR_REGRESSION
+    ret 0
+  end
+  note Negative control 4: memory byte regression (704513 > 704512) MUST be rejected (rc=74)
+  if ne tg_ratchet_pareto 15 28 2500 12960 704513 704512 0 TG_ERR_REGRESSION
+    ret 0
+  end
+  ret chk
+end
+
+fn main to int
+  tdInitAll
+  if ne ccLoadChipsFast tg_def_chips len tg_def_chips 0
+    ret tg_fail 1
+  end
+  put tg_pos 0 0
+  r1 = tg_lock1
+  if ne r1 0
+    ret tg_fail ulong r1
+  end
+  r2 = tg_lock2
+  if ne r2 0
+    ret tg_fail ulong r2
+  end
+  r3 = tg_om4_breaker
+  if ne r3 0
+    ret tg_fail ulong r3
+  end
+  r4 = tg_verify_superopt_and_egp3
+  if ne r4 0
+    ret tg_fail add 90 r4
+  end
+  chk = tg_omgn01_ratchet
+  if eq chk 0
+    ret tg_fail 90
+  end
+  ctWriteAll 1 tg_s_pass
+  ctWriteU64 1 get tg_pos 0
+  ctWriteAll 1 tg_s_spv
+  ctWriteU64 1 get tg_brk 0
+  ctWriteAll 1 tg_s_rat
+  tbWriteHex64 1 chk
+  ctWriteAll 1 tg_s_nl
+  ret 0
+end

@@ -1,0 +1,216 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note One request and reply have the same contract. Directions are selected
+note by the two local streams. A network transport must authenticate direction.
+text ppClosed "Stage rejected a replay or skipped position.\n"
+text ppPathReq ".request"
+text ppPathResp ".response"
+text ppBadFile "Stage stream is unavailable.\n"
+text ppSource "stage "
+text ppBytes " bytes="
+text ppFrom " layer="
+text ppPin " sha256="
+text ppDot "."
+
+fn tinyContract h edit uchar 100 sid view uchar 16 lo ulong hi ulong pos ulong to bool
+  model = new uchar 32 0
+  if not tinyIdentity model
+    ret false
+  end
+  if not ppHeader h sid model lo hi TINY_DIM
+    ret false
+  end
+  leWrite h 22 4 pos
+  ret true
+end
+
+fn tinyServe req view uchar 196 reply edit uchar 196 h view uchar 100 weights view uchar * to int
+  x = new f32 16 0.0f32
+  rc = ppUnpack req h x
+  if ne rc 0
+    ret rc
+  end
+  first = leRead h 58 2
+  stop = leRead h 60 2
+  pos = leRead h 22 4
+  rc = tinyRun first stop pos weights x
+  if ne rc 0
+    ret rc
+  end
+  if ne ppPack reply h x 196
+    ret 61
+  end
+  ret 0
+end
+
+fn ppNext fd int request edit uchar 196 to int
+  n = read fd request 0 1
+  if eq n 0
+    ret 1
+  end
+  if ne n 1
+    ret 73
+  end
+  if not fillBytes fd part request 1 195
+    ret 61
+  end
+  ret 0
+end
+
+fn tinyStream lo ulong hi ulong w view uchar * to int
+  h = new uchar 100 0
+  sid = new uchar 16 0
+  req = new uchar 196 0
+  rep = new uchar 196 0
+  for pos ulong 65
+    rc = ppNext 0 req
+    if eq rc 1
+      if eq pos 0
+        ret 61
+      end
+      ret 0
+    end
+    if ne rc 0
+      ret rc
+    end
+    if eq pos 0
+      copyTo sid 0 part req 6 16
+    end
+    if not tinyContract h sid lo hi pos
+      ret 61
+    end
+    rc = tinyServe req rep h w
+    if ne rc 0
+      ret rc
+    end
+    if not sendAllBytes 1 rep
+      ret 73
+    end
+  end
+  ret 77
+end
+
+fn tinyWorker dir view uchar * lo ulong hi ulong to int
+  weights = new uchar 10880 0
+  if eq get tileInfo 2 0
+    ret 61
+  end
+  rc = tinyLoad dir lo hi weights
+  if ne rc 0
+    ret rc
+  end
+  tinyReset
+  ret tinyStream lo hi part weights 0 mul sub hi lo TINY_SIZE
+end
+
+note Open only the paired descriptors of the local private FIFO directory.
+fn ppPipe dir view uchar * ix ulong writing bool to int
+  path = new uchar 4096 0
+  if or eq len dir 0 gt len dir 4069
+    ret -1
+  end
+  copyTo path 0 dir
+  put path len dir 47
+  put path add len dir 1 uchar add 48 ix
+  n = add len dir 2
+  if writing
+    copyTo path n ppPathReq
+    ret int fopen path 0 add n len ppPathReq 1 0
+  end
+  copyTo path n ppPathResp
+  ret int fopen path 0 add n len ppPathResp 0 0
+end
+
+fn ppOpen dir view uchar * fds edit int 8 to bool
+  for i ulong 4
+    a = ppPipe dir i true
+    if lt a 0
+      ret false
+    end
+    put fds i a
+    b = ppPipe dir i false
+    if lt b 0
+      ret false
+    end
+    put fds add i 4 b
+  end
+  ret true
+end
+
+fn ppClose fds view int 8 to void
+  for k ulong 8
+    fd = get fds k
+    if ge fd 0
+      rc = fclose fd
+    end
+  end
+end
+
+fn ppExchange h view uchar 100 x edit f32 16 tx int rx int to int
+  req = new uchar 196 0
+  rep = new uchar 196 0
+  if ne ppPack req h x 196
+    ret 61
+  end
+  if not sendAllBytes tx req
+    ret 73
+  end
+  if not fillBytes rx rep
+    ret 61
+  end
+  ret ppUnpack rep h x
+end
+
+fn tinyEqual x view f32 16 y view f32 16 to bool
+  for k ulong 16
+    if ne bitcast uint get x k bitcast uint get y k
+      ret false
+    end
+  end
+  ret true
+end
+
+note With an audit, replay the exact prefix in a private KV stream. Never
+note replace a worker's tensor with a locally calculated answer.
+fn ppRemote h view uchar 100 fds view int 8 x edit f32 16 audit view uchar * to int
+  expected = new f32 16 0.0f32
+  i = leRead h 58 2
+  if ge i 4
+    ret 61
+  end
+  if ne len audit 0
+    for k ulong 16
+      put expected k get x k
+    end
+    put tileReplay 0 1
+    rc = tinyRun i add i 1 leRead h 22 4 part audit mul i TINY_SIZE TINY_SIZE expected
+    put tileReplay 0 0
+    if ne rc 0
+      ret rc
+    end
+  end
+  r = ppExchange h x get fds i get fds add i 4
+  if ne r 0
+    ret r
+  end
+  if ne len audit 0
+    if not tinyEqual x expected
+      ret 61
+    end
+  end
+  ret 0
+end
+
+fn ppSplit sid view uchar 16 pos ulong fds view int 8 x edit f32 16 audit view uchar * to int
+  h = new uchar 100 0
+  for i ulong 4
+    if not tinyContract h sid i add i 1 pos
+      ret 61
+    end
+    programExpected h i
+    rc = ppRemote h fds x audit
+    if ne rc 0
+      ret rc
+    end
+  end
+  ret 0
+end

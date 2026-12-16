@@ -1,0 +1,40 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text stepsPass " steps=12 replay=77 reordered=77 tiles="
+fn main to int
+  w = new uchar 10880 0
+  x = new f32 16 0.0f32
+  logits = new f32 32 0.0f32
+  allbuf = new uchar 1536 0
+  h = new uchar 32 0
+  if not tileInit 7
+    ret 81
+  end
+  if ne tinyLoad smallBuiltin 0 4 w 0
+    ret 82
+  end
+  tinyReset
+  if ne tinyRun 0 4 1 w x 77
+    ret 83
+  end
+  for pos ulong 12
+    tinyEmbed add pos 3 x
+    rc = tinyRun 0 4 pos w x
+    if ne rc 0
+      ret rc
+    end
+    tinyLogits x logits
+    tinyLogBytes logits part allbuf mul pos 128 128
+  end
+  if gt argcnt 1
+    ret tinyRun 0 4 11 w x
+  end
+  if ne get tinyWork 0 5376
+    ret 84
+  end
+  hashBytes allbuf h
+  displayKey h
+  say stepsPass
+  printNum get tinyWork 0
+  say lf
+  ret 0
+end

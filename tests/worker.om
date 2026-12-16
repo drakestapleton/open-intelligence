@@ -1,0 +1,104 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text workerPass "stage=1 range=[1,2) activation=61 replay=77 alternate-result=61\n"
+text alterAnswer "alter-output"
+text alterCert "alter-certificate"
+note Test-only worker. Return a well-formed but wrong answer and recompute
+note its digest. A transport checksum alone cannot catch a dishonest peer.
+fn faultyWorker certificate bool to int
+  h = new uchar 100 0
+  sid = new uchar 16 0
+  req = new uchar 196 0
+  rep = new uchar 196 0
+  weights = new uchar 2720 0
+  digest = new uchar 32 0
+  if not tileInit 7
+    ret 90
+  end
+  if ne tinyLoad smallBuiltin 1 2 weights 0
+    ret 91
+  end
+  if ne ppNext 0 req 0
+    ret 92
+  end
+  copyTo sid 0 part req 6 16
+  if not tinyContract h sid 1 2 0
+    ret 93
+  end
+  tinyReset
+  if ne tinyServe req rep h weights 0
+    ret 94
+  end
+  i = ulong 100
+  if certificate
+    i = 68
+  end
+  put rep i xor get rep i 1
+  ppDigest part rep 0 164 digest
+  copyTo rep 164 digest
+  if not sendAllBytes 1 rep
+    ret 95
+  end
+  ret 0
+end
+fn main to int
+  h = new uchar 100 0
+  sid = new uchar 16 17
+  req = new uchar 196 0
+  rep = new uchar 196 0
+  weights = new uchar 2720 0
+  x = new f32 16 0.0f32
+  y = new f32 16 0.0f32
+  if optIs 1 alterAnswer
+    ret faultyWorker false
+  end
+  if optIs 1 alterCert
+    ret faultyWorker true
+  end
+  if not tileInit 7
+    ret 80
+  end
+  if ne tinyLoad smallBuiltin 1 2 weights 0
+    ret 81
+  end
+  tinyReset
+  if not tinyContract h sid 1 2 0
+    ret 82
+  end
+  tinyEmbed 3 x
+  if ne ppPack req h x 196
+    ret 83
+  end
+  put req 100 xor get req 100 uchar 1
+  if gt argcnt 1
+    ret tinyServe req rep h weights
+  end
+  if ne tinyServe req rep h weights 61
+    ret 84
+  end
+  put req 100 xor get req 100 uchar 1
+  if ne tinyServe req rep h weights 0
+    ret 85
+  end
+  if ne ppUnpack rep h y 0
+    ret 86
+  end
+  if tinyEqual x y
+    ret 87
+  end
+  if ne tinyServe req rep h weights 77
+    ret 88
+  end
+  tinyReset
+  if ne tinyRun 1 2 0 weights x 0
+    ret 89
+  end
+  if not tinyEqual x y
+    ret 90
+  end
+  put y 0 bitcast f32 xor bitcast uint get y 0 1
+  if tinyEqual x y
+    ret 91
+  end
+  say workerPass
+  ret 0
+end

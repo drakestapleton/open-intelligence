@@ -1,0 +1,91 @@
+; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+; Primitive families and eliminators from specs/native/induction.evp
+; at the Evidentia revision pinned in omc.lock. Empty initial environment.
+recursive Nat 0 0 2 Type
+ctor Nat.zero 0 Nat
+ctor Nat.succ 1 (forall n Nat Nat)
+rec Nat.rec@u
+  (forall motive (forall n Nat Sort@u)
+    (forall base (motive Nat.zero)
+      (forall step (forall n Nat (forall ih (motive n) (motive (Nat.succ n))))
+        (forall n Nat (motive n)))))
+
+inductive Eq@u_1 2 1 1
+  (forall A Sort@u_1 (forall a A (forall b A Prop)))
+ctor Eq.refl@u_1 0
+  (forall A Sort@u_1 (forall a A (Eq@u_1 A a a)))
+recK Eq.rec@u,u_1
+  (forall A Sort@u_1 (forall a A
+    (forall motive (forall b A (forall h (Eq@u_1 A a b) Sort@u))
+      (forall base (motive a (Eq.refl@u_1 A a))
+        (forall b A (forall h (Eq@u_1 A a b) (motive b h)))))))
+
+; Define addition by structural recursion on the second argument.
+def Count.plus (forall x Nat (forall y Nat Nat))
+  (fun x Nat (fun y Nat
+    (Nat.rec@1 (fun n Nat Nat) x (fun n Nat (fun sum Nat (Nat.succ sum))) y)))
+
+inductive Switch 0 0 2 Type
+ctor Switch.off 0 Switch
+ctor Switch.on 0 Switch
+rec Switch.rec@u
+  (forall P (forall b Switch Sort@u) (forall no (P Switch.off)
+    (forall yes (P Switch.on) (forall b Switch (P b)))))
+
+def Switch.and (forall a Switch (forall b Switch Switch))
+  (fun a Switch (fun b Switch
+    (Switch.rec@1 (fun x Switch Switch) Switch.off b a)))
+
+
+def Pool.blocked Prop (forall P Prop P)
+
+def Pool.guard
+  (forall custom Switch (forall overflow Switch (forall local Switch
+  (forall consent Switch (forall clean Switch (forall filter Switch Switch))))))
+  (fun custom Switch (fun overflow Switch (fun local Switch
+  (fun consent Switch (fun clean Switch (fun filter Switch
+    (Switch.and local (Switch.and consent (Switch.and filter
+      (Switch.and (Switch.rec@1 (fun z Switch Switch) Switch.on overflow custom) clean))))))))))
+
+; The wire successor check excludes the terminal epoch before adding one.
+; This models admitted successors. It assumes no integer wrap.
+def Pool.next (forall n Nat Nat) (fun n Nat (Nat.succ n))
+theorem Pool.twoSteps
+  (forall n Nat (Eq@1 Nat (Pool.next (Pool.next n)) (Count.plus n 2)))
+  by intro n rfl
+
+; If a signed record fits, the signed prefix (without its 64 byte
+; signature) has two 32 byte blocks of slack before that same bound.
+theorem Pool.signingSlack
+  (forall signed Nat (Eq@1 Nat
+    (Count.plus (Count.plus signed 32) 32) (Count.plus signed 64)))
+  by intro signed rfl
+
+; Disjunction of the two prior authorities in elimination form.
+theorem Pool.priorAuthority
+  (forall root Prop (forall admin Prop
+    (forall checked (forall R Prop (forall isRoot (forall h root R)
+      (forall delegate (forall h admin R) R)))
+    (forall nonroot (forall r root Pool.blocked) admin))))
+  by intro root intro admin intro checked intro nonroot exact
+    (checked admin (fun r root ((nonroot r) admin)) (fun a admin a))
+
+; The same key across two updates. A, B and C mean membership in each
+; tombstone set. The validated final set excludes active members.
+theorem Pool.staysRevoked
+  (forall A Prop (forall B Prop (forall C Prop (forall active Prop
+    (forall first (forall a A B) (forall second (forall b B C)
+    (forall disjoint (forall c C (forall x active Pool.blocked))
+      (forall revoked A (forall x active Pool.blocked)))))))))
+  by intro A intro B intro C intro active intro first intro second
+     intro disjoint intro revoked exact (disjoint (second (first revoked)))
+
+theorem Pool.private
+  (forall local Switch (forall consent Switch (forall clean Switch (forall filter Switch
+    (Eq@1 Switch (Pool.guard Switch.on Switch.off local consent clean filter) Switch.off)))))
+  by cases
+
+theorem Pool.consent
+  (forall a Switch (forall b Switch (forall c Switch (forall d Switch (forall e Switch
+    (Eq@1 Switch (Pool.guard a b c Switch.off d e) Switch.off))))))
+  by cases

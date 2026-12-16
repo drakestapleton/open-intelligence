@@ -1,0 +1,21 @@
+note Generate four independent SafeTensors fixtures and pin their digests.
+fn main to int
+  data = new uchar 2984 0
+  h = new uchar 32 0
+  if gt argcnt 1
+    if not tinyMake optNum 1 4 data
+      ret 61
+    end
+    say data
+    ret 0
+  end
+  for layer ulong 4
+    if not tinyMake layer data
+      ret 61
+    end
+    hashBytes data h
+    displayKey h
+    say lf
+  end
+  ret 0
+end

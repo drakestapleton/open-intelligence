@@ -39,4 +39,24 @@ Malformed records or bad trust return 61. Policy refusals return 65. Replayed, s
 
 ## OMPP01
 
-The pipeline activation format is reserved as `OMPP01-STAGE-V1`. Its required bindings are the model, session, token position, layer interval, tensor layout, compiled Omega certificate, and exact activation bytes. A digest alone cannot authenticate a peer. The stage implementation and independent checks follow in the next milestone.
+The receiver constructs the expected 100-byte header from the local job. It does not choose a shape, certificate, range or model from an incoming frame. The first request on a fresh local worker establishes its 16-byte session. The two private streams determine direction.
+
+| Offset | Bytes | Meaning |
+|---:|---:|---|
+| 0 | 6 | ASCII `OMPP01` |
+| 6 | 16 | Opaque session ID |
+| 22 | 4 | Zero-based next token position |
+| 26 | 32 | SHA-256 of the pinned model identity |
+| 58 | 2 | First layer |
+| 60 | 2 | Exclusive limit, strictly greater than first |
+| 62 | 2 | 1 for binary32, 2 for bfloat16 or 3 for binary16 |
+| 64 | 4 | Width in elements from 1 through 8192 |
+| 68 | 32 | SHA-256 of the expected worker's raw OM3C01 bytes |
+| 100 | width × element size | Finite activation values, little endian |
+| After values | 32 | SHA-256 of ASCII `OMPP01-STAGE-V1`, the complete header and the exact activation bytes, concatenated without separators |
+
+Covering the whole header binds the model, type, shape and certificate as well as placement and position. Use round-to-nearest, ties-to-even for the narrow encodings. Refuse a conversion that produces an infinity or NaN. The reference pipeline uses binary32 throughout and each message is 196 bytes. Validate exact length, digest and fixed fields before deciding whether to return 77 for a position mismatch. Other invalid frames return 61. A failed decode leaves the output unchanged.
+
+The model identifier hashes the ASCII architecture string in `src/pipeline/tiny.om`, the 32 raw bytes of the tile semantic ID and four raw file digests in layer order. A file digest covers the SafeTensors header and payload. A worker loads only the half-open interval it was assigned. It accepts one sequential stream, advances the layer counters only on a successful computation and discards the session on an error. It cannot authenticate a second peer over a shared pipe.
+
+A digest alone cannot authenticate the sender. Anyone who changes a tensor can also hash it. With `--audit`, the coordinator compares every returned bit to a separate scalar execution with its own cache. A different certificate always fails the local contract. A remote worker could copy a known certificate, so neither a certificate nor a successful numerical audit proves physical execution.

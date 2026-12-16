@@ -1,0 +1,178 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Opt-in a64linux build, adapted from gpu/tile/run_gb10.om. Never
+note select a different board, change a binding, or launch provided code.
+note Fixed SM121 Op7, 16 rows, one warp. The last 16 threads exit in the
+note compiler's guarded prologue. An extra 16 output words are canaries.
+text oiGbVersion "/sys/module/nvidia/version"
+text oiGbAbi "580.173.02\n"
+global oiGbReady ulong 1
+global oiGbWords uint 1
+global oiGbImage uchar 9728
+global oiGbWeight uchar 384
+global oiGbInput uchar 1152
+global oiGbPoison uchar 128
+
+fn oiGbDriver to bool
+  b = new uchar 32 0
+  fd = fopen oiGbVersion 0 len oiGbVersion 0 0
+  if lt fd 0
+    ret false
+  end
+  n = readToEnd int fd b
+  rc = fclose int fd
+  if or ne rc 0 ne n long len oiGbAbi
+    ret false
+  end
+  ret same part b 0 len oiGbAbi oiGbAbi
+end
+
+fn oiGbCommands to bool
+  gbqmd 16
+  put gbq1 34 or uint 65536 uint 32
+  put gbq1 35 or uint 131073 shl uint 64 8
+  put gbq1 36 78923784
+  put gbq1 37 0
+  put gbq1 39 1
+  put gbq1 40 1
+  put gbq1 41 1
+  put gbcb 216 32
+  put gbcb 220 1
+  put gbcb 221 1
+  put gbcb 222 1
+  cb = mapaddr get gbmem 1
+  endva = add cb 924
+  put gbcb 212 gbhi endva
+  put gbcb 213 gblo endva
+  put gbused 0 0
+  gbsetup
+  gbmth 0 40 4
+  gbemit 0
+  gbemit 0
+  gbemit 0
+  gbemit 2281701376
+  gbdma cb 224
+  for j ulong 224
+    gbemit get gbcb j
+  end
+  gbdma add cb 896 7
+  for j ulong 7
+    gbemit get gbargs j
+  end
+  q = mapaddr get gbmem 2
+  gbinline q false
+  gbdma add q 8192 1
+  gbemit 1
+  gbinline add q 4096 true
+  gbrel add mapaddr get gbmem 3 32 6
+  gbtail
+  n = get gbused 0
+  if or eq n 0 or gt n 65536 ne and n 3 0
+    ret false
+  end
+  if ne mapwrite get gbmem 0 0 gbcmd 0 n long n
+    ret false
+  end
+  put oiGbWords 0 uint div n 4
+  ret true
+end
+
+fn deviceOpen id ulong platform ulong index ulong to bool
+  if or ne id 6 or ne platform 0 ne index 0
+    ret false
+  end
+  if or ne get oiProgram 0 6 ne get oiProgram 1 9728
+    ret false
+  end
+  if not oiGbDriver
+    ret false
+  end
+  if not nvfull
+    ret false
+  end
+  if not nvchan
+    ret false
+  end
+  for i ulong 8
+    h = nvalloc 65536 ge i 5
+    if le h 0
+      ret false
+    end
+    put gbmem i h
+  end
+  for j ulong 9728
+    put oiGbImage j get gspv j
+  end
+  if ne mapwrite get gbmem 4 0 oiGbImage 0 9728 9728
+    ret false
+  end
+  for j ulong 128
+    put oiGbPoison j uchar shr POISON uint mul and j 3 8
+  end
+  if not oiGbCommands
+    ret false
+  end
+  put oiGbReady 0 1
+  ret true
+end
+
+fn oiGbExec to bool
+  for j ulong 384
+    put oiGbWeight j get gbuf0 j
+  end
+  for j ulong 1152
+    put oiGbInput j get gbuf1 j
+  end
+  if ne mapwrite get gbmem 5 0 oiGbWeight 0 384 384
+    ret false
+  end
+  if ne mapwrite get gbmem 6 0 oiGbInput 0 1152 1152
+    ret false
+  end
+  if ne mapwrite get gbmem 7 0 oiGbPoison 0 128 128
+    ret false
+  end
+  r = mapset get gbmem 2 8192 4 0
+  r = mapset get gbmem 3 0 4 0
+  r = mapset get gbmem 3 16 4 0
+  if ne mapget get gbmem 2 8192 4 0
+    ret false
+  end
+  if or ne mapget get gbmem 3 0 4 0 ne mapget get gbmem 3 16 4 0
+    ret false
+  end
+  if not nvsend get gbmem 0 0 get oiGbWords 0
+    ret false
+  end
+  if not nvwait get gbmem 3 16 1179010630 5000000000
+    ret false
+  end
+  if or ne mapget get gbmem 3 0 4 1145324612 ne mapget get gbmem 2 8192 4 6
+    ret false
+  end
+  for i ulong 16
+    if ne mapget get gbmem 7 add 64 mul 4 i 4 ulong POISON
+      ret false
+    end
+    z = mapget get gbmem 7 mul 4 i 4
+    if eq z ulong POISON
+      ret false
+    end
+    buf_st32 2 i uint z
+  end
+  ret true
+end
+fn deviceProject to bool
+  if ne get oiGbReady 0 1
+    ret false
+  end
+  if not oiGbExec
+    put oiGbReady 0 0
+    ret false
+  end
+  ret true
+end
+fn deviceClose to bool
+  put oiGbReady 0 0
+  put oiGbWords 0 0
+  ret nvstop
+end

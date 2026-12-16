@@ -1,0 +1,119 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Local selection is explicit. Profile changes only at session admission.
+note Mode 1 interprets the actual compiler output without a physical GPU.
+global dispatchMode ulong 1
+global workerCert uchar 128
+global workerPlan ulong 1
+
+fn programSim id ulong to bool
+  put dispatchMode 0 0
+  put oiProgram 1 0
+  if and ne id 3 and ne id 4 and ne id 5 ne id 6
+    ret false
+  end
+  ok = false
+  if le id 4
+    ok = programSpv id
+  end
+  if eq id 5
+    ok = xePrepare
+  end
+  if eq id 6
+    ok = programLoad id
+  end
+  if ok
+    put dispatchMode 0 1
+  end
+  ret ok
+end
+
+fn programRun rows view uchar * x view f32 16 y edit f32 16 a f32 to bool
+  id = get tileInfo 0
+  if le id 2
+    ret tileArm rows x y a
+  end
+  if eq get dispatchMode 0 2
+    if or ne len rows 384 ne get oiProgram 0 id
+      ret false
+    end
+    programSpvInput rows x a
+    if not deviceProject
+      ret false
+    end
+    note This alpha checks every returned lane before it can enter the KV cache.
+    for i ulong 16
+      z = buf_ld32 2 i
+      v = tileRow part rows mul i 24 24 x a sub 1.0f32 a
+      if or not fpFinite v ne z bitcast uint v
+        ret false
+      end
+      put y i bitcast f32 z
+    end
+    ret true
+  end
+  if ne get dispatchMode 0 1
+    ret false
+  end
+  if le id 4
+    ret programSpvRun rows x y a
+  end
+  if eq id 5
+    ret programXeRun rows x y a
+  end
+  if eq id 6
+    ret programSmRun rows x y a
+  end
+  ret false
+end
+
+fn programDevice id ulong platform ulong index ulong to int
+  put dispatchMode 0 0
+  if or gt platform 63 gt index 63
+    ret 64
+  end
+  if and ne id 3 and ne id 4 ne id 6
+    ret 64
+  end
+  if not programLoad id
+    ret 61
+  end
+  put gblen 0 384
+  put gblen 1 1152
+  put gblen 2 64
+  if not deviceOpen id platform index
+    done = deviceClose
+    ret 69
+  end
+  put dispatchMode 0 2
+  ret 0
+end
+
+fn programEnd result int to int
+  if eq get dispatchMode 0 2
+    put dispatchMode 0 0
+    if not deviceClose
+      ret 69
+    end
+  end
+  ret result
+end
+
+fn programPin index ulong id ulong to bool
+  if or ge index 4 ge id 8
+    ret false
+  end
+  if not tileInit id
+    ret false
+  end
+  for i ulong 32
+    put workerCert add mul index 32 i get tileCertSha i
+  end
+  ret true
+end
+fn programExpected h edit uchar 100 i ulong to void
+  if ne get workerPlan 0 0
+    for j ulong 32
+      put h add 68 j get workerCert add mul i 32 j
+    end
+  end
+end

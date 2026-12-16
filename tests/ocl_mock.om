@@ -1,0 +1,266 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note This test slot has no driver imports. It models 64-bit handles and
+note enforces the argument shape and lifetime of one queue and its objects.
+const fakeBase ulong 0x5010000000
+const fakeObj ulong 0x5020000000
+text fakeIntel "Intel(R) Arc(TM) B580 Graphics"
+text fakeAmd "AMD Radeon RX 9070 XT"
+text fakeOther "Intel(R) Arc(TM) B5800"
+text fakeWrongIl "SPIR-V_1.20"
+global fakeMode ulong 8
+global fakeLive ulong 9
+global fakeCalls ulong 22
+global fakeWrites ulong 3
+fn requireCl value bool to void
+  if not value
+    exit 95
+  end
+end
+fn fakeNum io edit uchar * value ulong size ulong to void
+  leWrite io 8 8 size
+  leWrite io 512 size value
+end
+fn fakeStr io edit uchar * value view uchar * to void
+  copyTo io 512 value
+  put io add 512 len value 0
+  leWrite io 8 8 add len value 1
+end
+fn fakeInfo io edit uchar * k ulong to void
+  mode = get fakeMode 0
+  if eq k 0x1031
+    fakeNum io fakeObj 8
+    ret
+  end
+  if eq k 0x1000
+    fakeNum io 4 8
+    ret
+  end
+  if eq k 0x100d
+    fakeNum io 64 4
+    ret
+  end
+  if and ge k 0x1026 le k 0x1028
+    fakeNum io 1 4
+    ret
+  end
+  if eq k 0x101b
+    if eq mode 4
+      fakeNum io 7 8
+    else
+      fakeNum io 135 8
+    end
+    ret
+  end
+  if eq k 0x105b
+    if eq mode 3
+      fakeStr io fakeWrongIl
+    else
+      fakeStr io oclIl
+    end
+    ret
+  end
+  if eq k 0x1001
+    if eq mode 1
+      fakeNum io 0 4
+    else
+      if eq get fakeMode 1 3
+        fakeNum io 0x1002 4
+      else
+        fakeNum io 0x8086 4
+      end
+    end
+    ret
+  end
+  requireCl eq k 0x102b
+  if eq mode 2
+    fakeStr io fakeOther
+  else
+    if eq get fakeMode 1 3
+      fakeStr io fakeAmd
+    else
+      fakeStr io fakeIntel
+    end
+  end
+end
+
+fn fakeNew op ulong a view ulong 9 io edit uchar * to ulong
+  n = add 2 get fakeMode 2
+  requireCl lt n 9
+  requireCl eq get fakeLive n 0
+  if eq op 5
+    requireCl and eq n 2 eq get a 1 1
+    requireCl eq get a 2 add fakeBase 32
+    requireCl eq get a 5 fakeBase
+    requireCl eq leRead io 32 8 add fakeObj 1
+  else
+    if eq op 11
+      requireCl eq get a 0 add fakeObj 7
+      requireCl eq get a 1 add fakeBase 128
+      requireCl eq get a 2 fakeBase
+      requireCl same part io 128 len oclKernel oclKernel
+      requireCl eq get io add 128 len oclKernel 0
+    else
+      requireCl eq get a 0 add fakeObj 2
+    end
+  end
+  if eq op 6
+    requireCl eq n 3
+    requireCl eq get a 1 add fakeObj 1
+    requireCl eq get a 3 fakeBase
+  end
+  if eq op 7
+    requireCl and ge n 4 le n 6
+    requireCl eq get a 2 oclSize sub n 4
+    requireCl eq get a 4 fakeBase
+  end
+  if eq op 8
+    requireCl eq n 7
+    requireCl eq get a 1 add fakeBase 512
+    requireCl eq get a 2 get oiProgram 1
+    requireCl eq get a 3 fakeBase
+    for j ulong get a 2 bound 32768
+      requireCl eq get io add 512 j get gspv j
+    end
+  end
+  put fakeLive n 1
+  put fakeMode 2 add get fakeMode 2 1
+  leWrite io 0 4 0
+  ret add fakeObj n
+end
+fn fakeRelease op ulong h ulong to void
+  requireCl ge h add fakeObj 2
+  n = sub h fakeObj
+  requireCl lt n 9
+  requireCl eq get fakeLive n 1
+  requireCl eq n add get fakeMode 2 1
+  required = ulong 19
+  if ge n 7
+    required = sub 25 n
+  end
+  if le n 3
+    required = sub 23 n
+  end
+  requireCl eq required op
+  put fakeLive n 0
+  put fakeMode 2 sub get fakeMode 2 1
+end
+fn fakeWrite a view ulong 9 io view uchar * to void
+  n = sub get a 1 add fakeObj 4
+  requireCl lt n 3
+  requireCl eq get a 2 1
+  requireCl eq get a 3 0
+  requireCl eq get a 4 oclSize n
+  requireCl eq get a 5 add fakeBase 512
+  for j ulong get a 4 bound 1152
+    z = get gbuf0 j
+    if eq n 1
+      z = get gbuf1 j
+    end
+    if eq n 2
+      z = get gbuf2 j
+    end
+    requireCl eq get io add 512 j z
+  end
+  put fakeWrites n 1
+end
+fn fakeLaunch a view ulong 9 io view uchar * to void
+  requireCl eq get a 0 add fakeObj 3
+  requireCl eq get a 1 add fakeObj 8
+  requireCl eq get a 2 1
+  requireCl eq get a 4 add fakeBase 48
+  requireCl eq leRead io 48 8 16
+  requireCl eq get fakeCalls 13 4
+  for j ulong 3
+    requireCl eq get fakeWrites j 1
+    put fakeWrites j 0
+  end
+  for i ulong 16
+    requireCl eq buf_ld32 2 i POISON
+    run_item i
+    requireCl eq get written i 1
+  end
+end
+
+fn icd op ulong a edit ulong 9 io edit uchar * to ulong
+  if eq op 0
+    ret fakeBase
+  end
+  requireCl le op 21
+  put fakeCalls op add get fakeCalls op 1
+  if ge op 17
+    fakeRelease op get a 0
+  end
+  if eq op get fakeMode 3
+    ret OCL_ALL
+  end
+  if or eq op 1 eq op 3
+    if eq op 3
+      requireCl eq get a 0 fakeObj
+      requireCl eq get a 1 OCL_ALL
+      requireCl eq get a 3 add fakeBase 512
+      leWrite io 512 8 add fakeObj 1
+    else
+      requireCl eq get a 1 add fakeBase 512
+      leWrite io 512 8 fakeObj
+    end
+    leWrite io 8 4 1
+    if eq get fakeMode 0 7
+      leWrite io 8 4 65
+    end
+    ret 0
+  end
+  if eq op 4
+    requireCl eq get a 0 add fakeObj 1
+    requireCl eq get a 3 add fakeBase 512
+    requireCl eq get a 4 add fakeBase 8
+    fakeInfo io get a 1
+    ret 0
+  end
+  if or and ge op 5 le op 8 eq op 11
+    ret fakeNew op a io
+  end
+  if eq op 9
+    requireCl eq get a 0 add fakeObj 7
+    requireCl eq get a 2 add fakeBase 32
+    requireCl eq get a 3 0
+    ret 0
+  end
+  if eq op 13
+    i = get a 1
+    requireCl eq get a 0 add fakeObj 8
+    requireCl eq get a 3 add fakeBase 40
+    if eq i 3
+      requireCl eq get a 2 4
+      requireCl eq leRead io 40 4 16
+    else
+      requireCl eq get a 2 8
+      requireCl eq leRead io 40 8 add fakeObj add 4 i
+    end
+    ret 0
+  end
+  if eq op 14
+    fakeWrite a io
+    ret 0
+  end
+  if eq op 15
+    fakeLaunch a io
+    ret 0
+  end
+  if eq op 16
+    requireCl eq get a 1 add fakeObj 6
+    requireCl eq get a 2 1
+    requireCl eq get a 4 64
+    requireCl eq get a 5 add fakeBase 512
+    if ne get fakeMode 0 6
+      for j ulong 64
+        put io add 512 j get gbuf2 j
+      end
+    end
+    if eq get fakeMode 0 5
+      put io 515 xor get io 515 1
+    end
+    ret 0
+  end
+  requireCl ge op 17
+  ret 0
+end

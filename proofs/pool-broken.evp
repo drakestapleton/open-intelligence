@@ -1,0 +1,53 @@
+; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+; Primitive families and eliminators from specs/native/induction.evp
+; at the Evidentia revision pinned in omc.lock. Empty initial environment.
+recursive Nat 0 0 2 Type
+ctor Nat.zero 0 Nat
+ctor Nat.succ 1 (forall n Nat Nat)
+rec Nat.rec@u
+  (forall motive (forall n Nat Sort@u)
+    (forall base (motive Nat.zero)
+      (forall step (forall n Nat (forall ih (motive n) (motive (Nat.succ n))))
+        (forall n Nat (motive n)))))
+
+inductive Eq@u_1 2 1 1
+  (forall A Sort@u_1 (forall a A (forall b A Prop)))
+ctor Eq.refl@u_1 0
+  (forall A Sort@u_1 (forall a A (Eq@u_1 A a a)))
+recK Eq.rec@u,u_1
+  (forall A Sort@u_1 (forall a A
+    (forall motive (forall b A (forall h (Eq@u_1 A a b) Sort@u))
+      (forall base (motive a (Eq.refl@u_1 A a))
+        (forall b A (forall h (Eq@u_1 A a b) (motive b h)))))))
+
+; Define addition by structural recursion on the second argument.
+def Count.plus (forall x Nat (forall y Nat Nat))
+  (fun x Nat (fun y Nat
+    (Nat.rec@1 (fun n Nat Nat) x (fun n Nat (fun sum Nat (Nat.succ sum))) y)))
+
+inductive Switch 0 0 2 Type
+ctor Switch.off 0 Switch
+ctor Switch.on 0 Switch
+rec Switch.rec@u
+  (forall P (forall b Switch Sort@u) (forall no (P Switch.off)
+    (forall yes (P Switch.on) (forall b Switch (P b)))))
+
+def Switch.and (forall a Switch (forall b Switch Switch))
+  (fun a Switch (fun b Switch
+    (Switch.rec@1 (fun x Switch Switch) Switch.off b a)))
+
+
+def Pool.blocked Prop (forall P Prop P)
+
+def Pool.guard
+  (forall custom Switch (forall overflow Switch (forall local Switch
+  (forall consent Switch (forall clean Switch (forall filter Switch Switch))))))
+  (fun custom Switch (fun overflow Switch (fun local Switch
+  (fun consent Switch (fun clean Switch (fun filter Switch
+    (Switch.and local (Switch.and consent (Switch.and filter
+      (Switch.and (Switch.rec@1 (fun z Switch Switch) Switch.on overflow custom) clean))))))))))
+
+; A clean private request still needs its overflow bit.
+theorem Pool.broken
+  (Eq@1 Switch (Pool.guard Switch.on Switch.off Switch.on Switch.on Switch.on Switch.on) Switch.on)
+  by rfl

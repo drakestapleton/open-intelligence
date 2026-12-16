@@ -1,0 +1,22 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note One private, fixed ABI for compiler/neon.om. The portable form always
+note reports profile 7. The ARM build binds this slot before signing.
+note selector 0 queries the profile. Selector 1 projects 16 rows in place.
+fn oiArm selector ulong io edit uchar 640 to ulong
+  if eq selector 0x4f494e454f4e3031
+    for i ulong 64 unroll
+      put io i get io add i 64
+      put io add i 64 get io add i 128
+      put io add i 128 get io add i 192
+      put io add i 192 get io add i 256
+      put io add i 256 get io add i 320
+      put io add i 320 get io add i 384
+    end
+    trap 14
+  end
+  ret ulong 7
+end
+
+fn oiArmEnd to ulong
+  ret ulong 0x4f494e454e443031
+end

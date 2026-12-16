@@ -1,0 +1,49 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text armRows " rows=8192 reference_delta_ulp=0\n"
+fn armInputs rows edit uchar 384 t ulong to void
+  for j ulong 32
+    for i ulong 8
+      put rows add mul j 12 i uchar and add t add mul j 19 mul i 71 255
+    end
+    put rows add mul j 12 8 uchar add 117 rem add t j 20
+  end
+  if lt t 32
+    put rows add mul t 12 8 0
+  end
+end
+fn main to int
+  rows = new uchar 384 0
+  x = new f32 16 0.0f32
+  actual = new f32 16 0.0f32
+  expected = new f32 16 0.0f32
+  if not tileLocal
+    ret 62
+  end
+  profile = get tileInfo 0
+  tinyReset
+  for t ulong 512
+    tinyEmbed t x
+    armInputs rows t
+    tinyRef rows x expected qdSigmoid get x 0
+    tinyProject rows 0 x actual
+    if gt argcnt 1
+      put actual 0 bitcast f32 xor bitcast uint get actual 0 1
+    end
+    if not tinyEqual expected actual
+      ret 61
+    end
+  end
+  if ne get tinyWork 0 8192
+    ret 63
+  end
+  if and ne profile 7 ne get tinyWork 1 8192
+    ret 64
+  end
+  if and eq profile 7 ne get tinyWork 1 0
+    ret 65
+  end
+  say msgProfile
+  printNum profile
+  say armRows
+  ret 0
+end

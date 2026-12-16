@@ -1,0 +1,325 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note seed/sm121/sim_sm121.om: Independent pure-Omega Blackwell sm_121 128-bit SASS warp/grid simulator.
+note Zero shared code with seed/sm121/irsm121.om. Decodes raw 128-bit machine words directly.
+note Device-independent subset adapted from omega-mv 00731162e.
+note Bind three separate stage buffers. Accept only the catalogued Op 7.
+note The launch has sixteen participating lanes and sixteen guarded lanes.
+global sm_r ulong 256
+global sm_ur ulong 32
+global sm_cb ulong 256
+global sm_st ulong 8
+
+fn sm_fail code ulong to void
+  exit 61
+end
+fn sm_r32 o ulong to ulong
+a = ulong get gspv o
+a = or a shl ulong get gspv add o 1 8
+a = or a shl ulong get gspv add o 2 16
+ret or a shl ulong get gspv add o 3 24
+end
+
+fn sm_gr r ulong to ulong
+if eq r 255
+ret 0
+end
+ret and get sm_r r 4294967295
+end
+
+fn sm_sr r ulong v ulong to void
+if eq r 255
+ret
+end
+put sm_r r and v 4294967295
+end
+
+fn sm_gur u ulong to ulong
+if ge u 32
+ret 0
+end
+ret and get sm_ur u 4294967295
+end
+
+fn sm_sur u ulong v ulong to void
+if lt u 32
+put sm_ur u and v 4294967295
+end
+end
+
+fn sm_mrd32 addr ulong to ulong
+  if ne and addr 3 0
+    sm_fail 92
+  end
+  if and ge addr 0x10000000 lt addr 0x10000180
+    ret ulong buf_ld32 0 shr sub addr 0x10000000 2
+  end
+  if and ge addr 0x20000000 lt addr 0x20000480
+    ret ulong buf_ld32 1 shr sub addr 0x20000000 2
+  end
+  sm_fail 92
+  ret 0
+end
+fn sm_mwr32 addr ulong v ulong to void
+  if or ne and addr 3 0 or lt addr 0x30000000 ge addr 0x30000040
+    sm_fail 92
+  end
+  ix = shr sub addr 0x30000000 2
+  if or ne ix get sm_st 2 ne get written ix 0
+    sm_fail 92
+  end
+  buf_st32 2 ix uint v
+  put written ix 1
+end
+fn sm_lut3 imm ulong a ulong b ulong c ulong to ulong
+res = ulong 0
+for bit ulong 32
+ba = and shr a bit 1
+bb = and shr b bit 1
+bc = and shr c bit 1
+idx = or or shl ba 2 shl bb 1 bc
+if ne and shr imm idx 1 0
+res = or res shl ulong 1 bit
+end
+end
+ret res
+end
+
+fn smTileAlu op ulong w0 ulong w1 ulong w2 ulong to bool
+  dg = and shr w0 16 255
+  a = sm_gr and shr w0 24 255
+  b = sm_gr and w1 255
+  if eq op 0x812
+    if or ne and shr w2 8 255 192 ne and w2 255 255
+      ret false
+    end
+    sm_sr dg and a w1
+    ret true
+  end
+  if eq op 0x208
+    if eq get sm_st 1 0
+      a = b
+    end
+    sm_sr dg a
+    ret true
+  end
+  if eq op 0x220
+    sm_sr dg ulong bitcast uint mul bitcast f32 uint a bitcast f32 uint b
+    ret true
+  end
+  if eq op 0x221
+    sm_sr dg ulong bitcast uint add bitcast f32 uint a bitcast f32 uint b
+    ret true
+  end
+  ret false
+end
+
+fn sm_step_alu op ulong w0 ulong w1 ulong w2 ulong to bool
+dg = and shr w0 16 255
+ra = and shr w0 24 255
+rb = and w1 255
+rc = and w2 255
+if eq op 2328
+ret true
+end
+if eq op 514
+sm_sr dg sm_gr rb
+ret true
+end
+if eq op 2050
+sm_sr dg w1
+ret true
+end
+if eq op 2329
+sr = and shr w2 8 255
+if eq sr 33
+sm_sr dg get sm_st 2
+ret true
+end
+if eq sr 37
+sm_sr dg get sm_st 3
+ret true
+end
+sm_fail 91
+end
+if eq op 548
+v = add mul sm_gr ra sm_gr rb sm_gr rc
+sm_sr dg v
+ret true
+end
+if eq op 3108
+v = add mul sm_gr ra sm_gur rb sm_gr rc
+sm_sr dg v
+ret true
+end
+if eq op 2084
+v = add mul sm_gr ra w1 sm_gr rc
+sm_sr dg v
+ret true
+end
+if eq op 2085
+c64 = or sm_gr rc shl sm_gr add rc 1 32
+p64 = add mul sm_gr ra w1 c64
+sm_sr dg p64
+sm_sr add dg 1 shr p64 32
+ret true
+end
+if eq op 551
+if ne rc 255
+sm_fail 91
+end
+p64 = mul sm_gr ra sm_gr rb
+sm_sr dg shr p64 32
+ret true
+end
+if eq op 528
+sm_sr dg add sm_gr ra sm_gr rb
+ret true
+end
+if eq op 530
+lut = and shr w2 8 255
+sm_sr dg sm_lut3 lut sm_gr ra sm_gr rb sm_gr rc
+ret true
+end
+if eq op 2073
+sh = and w1 31
+sm_sr dg shr sm_gr rc sh
+ret true
+end
+if eq op 524
+p = ulong 0
+if ge sm_gr ra sm_gr rb
+p = 1
+end
+put sm_st 1 p
+ret true
+end
+if eq op 3084
+p = ulong 0
+if ge sm_gr ra sm_gur rb
+p = 1
+end
+put sm_st 1 p
+ret true
+end
+ret smTileAlu op w0 w1 w2
+end
+
+fn sm_step_mem op ulong w0 ulong w1 ulong w2 ulong to bool
+dg = and shr w0 16 255
+ra = and shr w0 24 255
+rb = and w1 255
+if eq op 2946
+off = and shr w1 8 65535
+sz = and shr w2 9 7
+sm_sr dg get sm_cb off
+if eq sz 5
+sm_sr add dg 1 get sm_cb add off 1
+end
+ret true
+end
+if eq op 1964
+off = mul and shr w1 8 65535 2
+sz = and shr w2 9 7
+sm_sur dg get sm_cb off
+if eq sz 5
+sm_sur add dg 1 get sm_cb add off 1
+end
+ret true
+end
+if eq op 2433
+base = or sm_gr ra shl sm_gr add ra 1 32
+ioff = and shr w1 8 16777215
+addr = add base ioff
+if ge ioff 8388608
+addr = sub addr 16777216
+end
+sm_sr dg sm_mrd32 addr
+ret true
+end
+if eq op 2438
+base = or sm_gr ra shl sm_gr add ra 1 32
+ioff = and shr w1 8 16777215
+addr = add base ioff
+if ge ioff 8388608
+addr = sub addr 16777216
+end
+sm_mwr32 addr sm_gr rb
+ret true
+end
+ret false
+end
+
+fn sm_step_ctl op ulong w0 ulong w1 ulong to bool
+if eq op 2381
+put sm_st 5 1
+ret true
+end
+if eq op 2375
+s = shr w1 2
+if ne and w1 2147483648 0
+s = or s 3221225472
+end
+u = or and shl s 6 4294967295 and shr w0 18 63
+pc = sub get sm_st 4 1
+d = add long u 1
+if ge u 2147483648
+d = sub d 4294967296
+end
+np = add long pc d
+if or lt np 0 ge np long get sm_st 0
+sm_fail 93
+end
+put sm_st 4 ulong np
+ret true
+end
+ret false
+end
+
+fn sm_run_thr tid ulong cta ulong to void
+for i ulong 256
+put sm_r i 0
+end
+for i ulong 32
+put sm_ur i 0
+end
+put sm_st 1 0
+put sm_st 2 tid
+put sm_st 3 cta
+put sm_st 4 0
+put sm_st 5 0
+while eq get sm_st 5 0 bound 1024
+pc = get sm_st 4
+if ge pc get sm_st 0
+sm_fail 93
+end
+o = mul pc 16
+w0 = sm_r32 o
+w1 = sm_r32 add o 4
+w2 = sm_r32 add o 8
+gd = and shr w0 12 15
+run = true
+if eq gd 0
+run = eq get sm_st 1 1
+end
+if eq gd 8
+run = eq get sm_st 1 0
+end
+if and ne gd 7 and ne gd 0 ne gd 8
+sm_fail 91
+end
+put sm_st 4 add pc 1
+if run
+op = and w0 4095
+if not sm_step_ctl op w0 w1
+if not sm_step_alu op w0 w1 w2
+if not sm_step_mem op w0 w1 w2
+sm_fail 91
+end
+end
+end
+end
+end
+if eq get sm_st 5 0
+sm_fail 94
+end
+end
