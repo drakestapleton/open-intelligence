@@ -1,0 +1,682 @@
+note SPDX-License-Identifier: Apache-2.0
+note Modified for Open Intelligence. Expanded word and path scan bounds for a 512-byte payload.
+note From omega-mv protocol/open-humanity/lib.om. Only the firewall and authority checks.
+note Scan up to the full untrusted envelope size in all nested token loops.
+const OH_CAP_NONE ulong 0
+const OH_CAP_LOCAL_EXEC ulong 1
+const OH_CAP_SECRET_ACCESS ulong 2
+const OH_CAP_IDENTITY_MUTATE ulong 4
+const OH_CAP_ADMIN_RIGHTS ulong 8
+const OH_OK ulong 0
+const OH_ERR_AUTH_EXEC ulong 30
+const OH_ERR_AUTH_SECRET ulong 31
+const OH_ERR_AUTH_IDENTITY ulong 32
+const OH_ERR_AUTH_ADMIN ulong 33
+const OH_ERR_AUTH_UNKNOWN ulong 34
+const OH_ERR_AUTH_PAYLOAD_ESC ulong 35
+const OH_ERR_PRIV_AWS_KEY ulong 40
+const OH_ERR_PRIV_GITHUB_TOKEN ulong 41
+const OH_ERR_PRIV_ANTHROPIC_KEY ulong 42
+const OH_ERR_PRIV_OPENAI_KEY ulong 43
+const OH_ERR_PRIV_GOOGLE_KEY ulong 44
+const OH_ERR_PRIV_STRIPE_KEY ulong 45
+const OH_ERR_PRIV_HF_TOKEN ulong 46
+const OH_ERR_PRIV_PEM_KEY ulong 47
+const OH_ERR_PRIV_GENERIC_SECRET ulong 48
+const OH_ERR_PRIV_USER_PATH ulong 49
+const OH_ERR_PRIV_TRAVERSAL ulong 50
+const OH_ERR_EMPTY_PAYLOAD ulong 65
+text oh_t_pem_beg "-----BEGIN "
+text oh_t_pem_end "PRIVATE KEY-----"
+text oh_t_akia "AKIA"
+text oh_t_sk_ant "sk-ant-"
+text oh_t_sk "sk-"
+text oh_t_aiza "AIza"
+text oh_t_hf "hf_"
+text oh_t_live "live_"
+text oh_t_test "test_"
+text oh_t_home "/home/"
+text oh_t_users "/Users/"
+text oh_t_wusers ":\\Users\\"
+text oh_t_wusers2 ":/Users/"
+text oh_t_ak_api "api_key"
+text oh_t_ak_apikey "apikey"
+text oh_t_ak_sec "secret_key"
+text oh_t_ak_priv "private_key"
+text oh_t_ak_auth "auth_token"
+text oh_t_ak_bear "bearer"
+text oh_t_esc_exec "exec:"
+text oh_t_esc_sudo "sudo "
+text oh_t_esc_chmod "chmod "
+text oh_t_esc_chown "chown "
+text oh_t_esc_ident "open_humanity_identity"
+text oh_t_esc_seed "identity_seed="
+text oh_t_esc_admin "grant_admin"
+note --- Character & token classification helpers for Personal Data Firewall ---
+
+fn oh_is_digit c uchar to bool
+ret and ge c 48 le c 57
+end
+
+fn oh_is_upper c uchar to bool
+ret and ge c 65 le c 90
+end
+
+fn oh_is_lower c uchar to bool
+ret and ge c 97 le c 122
+end
+
+fn oh_is_alpha c uchar to bool
+ret or oh_is_upper c oh_is_lower c
+end
+
+fn oh_is_alnum c uchar to bool
+ret or oh_is_alpha c oh_is_digit c
+end
+
+fn oh_is_tok_char c uchar to bool
+ret or oh_is_alnum c or eq c 95 eq c 45
+end
+
+fn oh_is_path_char c uchar to bool
+ret or oh_is_alnum c or eq c 46 or eq c 95 eq c 45
+end
+
+fn oh_to_lower c uchar to uchar
+if oh_is_upper c
+ret add c 32
+end
+ret c
+end
+
+fn oh_hex_val c uchar to ulong
+if and ge c 48 le c 57
+ret ulong sub c 48
+end
+if and ge c 65 le c 70
+ret add ulong sub c 65 10
+end
+if and ge c 97 le c 102
+ret add ulong sub c 97 10
+end
+ret ulong 255
+end
+
+fn oh_match_at buf view uchar * pos ulong pat view uchar * to bool
+pn = len pat
+if gt add pos pn len buf
+ret false
+end
+i = ulong 0
+while lt i pn bound 64
+if ne get buf add pos i get pat i
+ret false
+end
+i = add i 1
+end
+ret true
+end
+
+fn oh_match_ci_at buf view uchar * pos ulong pat view uchar * to bool
+pn = len pat
+if gt add pos pn len buf
+ret false
+end
+i = ulong 0
+while lt i pn bound 64
+if ne oh_to_lower get buf add pos i oh_to_lower get pat i
+ret false
+end
+i = add i 1
+end
+ret true
+end
+
+fn oh_count_upper_alnum buf view uchar * pos ulong to ulong
+n = len buf
+i = pos
+cnt = ulong 0
+while lt i n bound 512
+c = get buf i
+if or oh_is_digit c oh_is_upper c
+cnt = add cnt 1
+i = add i 1
+else
+break
+end
+end
+ret cnt
+end
+
+fn oh_count_alnum_u buf view uchar * pos ulong to ulong
+n = len buf
+i = pos
+cnt = ulong 0
+while lt i n bound 512
+c = get buf i
+if or oh_is_alnum c eq c 95
+cnt = add cnt 1
+i = add i 1
+else
+break
+end
+end
+ret cnt
+end
+
+fn oh_count_tok buf view uchar * pos ulong to ulong
+n = len buf
+i = pos
+cnt = ulong 0
+while lt i n bound 512
+if oh_is_tok_char get buf i
+cnt = add cnt 1
+i = add i 1
+else
+break
+end
+end
+ret cnt
+end
+
+fn oh_count_alnum buf view uchar * pos ulong to ulong
+n = len buf
+i = pos
+cnt = ulong 0
+while lt i n bound 512
+if oh_is_alnum get buf i
+cnt = add cnt 1
+i = add i 1
+else
+break
+end
+end
+ret cnt
+end
+
+fn oh_is_zw_at buf view uchar * pos ulong to ulong
+n = len buf
+b0 = get buf pos
+if and eq b0 0xc2 lt add pos 1 n
+if eq get buf add pos 1 0xad
+ret ulong 2
+end
+end
+if lt add pos 2 n
+b1 = get buf add pos 1
+b2 = get buf add pos 2
+if and eq b0 0xe2 eq b1 0x80
+if or eq b2 0x8b or eq b2 0x8c eq b2 0x8d
+ret ulong 3
+end
+end
+if and eq b0 0xe2 and eq b1 0x81 eq b2 0xa0
+ret ulong 3
+end
+if and eq b0 0xef and eq b1 0xbb eq b2 0xbf
+ret ulong 3
+end
+end
+ret ulong 0
+end
+
+fn oh_normalize_obfuscation src view uchar * dst edit uchar * to ulong
+n = len src
+cap = len dst
+i = ulong 0
+out_n = ulong 0
+while lt i n bound 1024
+zw = oh_is_zw_at src i
+if gt zw 0
+i = add i zw
+continue
+end
+b = get src i
+if and eq b 37 lt add i 2 n
+hi = oh_hex_val get src add i 1
+lo = oh_hex_val get src add i 2
+if and lt hi 16 lt lo 16
+if lt out_n cap
+put dst out_n uchar or shl hi 4 lo
+out_n = add out_n 1
+end
+i = add i 3
+continue
+end
+end
+if lt out_n cap
+put dst out_n b
+out_n = add out_n 1
+end
+i = add i 1
+end
+ret out_n
+end
+
+fn oh_leet_char c uchar to uchar
+if eq c 48
+ret uchar 111
+end
+if or eq c 49 eq c 33
+ret uchar 105
+end
+if eq c 51
+ret uchar 101
+end
+if or eq c 52 eq c 64
+ret uchar 97
+end
+if or eq c 53 eq c 36
+ret uchar 115
+end
+if eq c 55
+ret uchar 116
+end
+ret c
+end
+
+fn oh_normalize_leet src view uchar * dst edit uchar * to ulong
+n = len src
+cap = len dst
+if gt n cap
+n = cap
+end
+i = ulong 0
+while lt i n bound 1024
+put dst i oh_leet_char get src i
+i = add i 1
+end
+ret n
+end
+
+fn oh_check_gh_at buf view uchar * pos ulong to bool
+if gt add pos 40 len buf
+ret false
+end
+if ne get buf pos 103
+ret false
+end
+if ne get buf add pos 1 104
+ret false
+end
+c2 = get buf add pos 2
+ok2 = or eq c2 112 or eq c2 111 or eq c2 117 or eq c2 115 eq c2 114
+if not ok2
+ret false
+end
+if ne get buf add pos 3 95
+ret false
+end
+ret ge oh_count_alnum_u buf add pos 4 36
+end
+
+fn oh_check_stripe_at buf view uchar * pos ulong to bool
+if gt add pos 32 len buf
+ret false
+end
+c0 = get buf pos
+if not or eq c0 115 eq c0 114
+ret false
+end
+if ne get buf add pos 1 107
+ret false
+end
+if ne get buf add pos 2 95
+ret false
+end
+ok_kind = oh_match_at buf add pos 3 oh_t_live
+if not ok_kind
+ok_kind = oh_match_at buf add pos 3 oh_t_test
+end
+if not ok_kind
+ret false
+end
+ret ge oh_count_alnum buf add pos 8 24
+end
+
+fn oh_is_b64_tok c uchar to bool
+if oh_is_tok_char c
+ret true
+end
+if eq c 43
+ret true
+end
+if eq c 61
+ret true
+end
+ret eq c 47
+end
+
+fn oh_skip_hws buf view uchar * pos ulong to ulong
+n = len buf
+p = pos
+while lt p n bound 512
+c = get buf p
+if or eq c 32 eq c 9
+p = add p 1
+else
+break
+end
+end
+ret p
+end
+
+fn oh_check_generic_at buf view uchar * pos ulong keylen ulong to bool
+n = len buf
+p = oh_skip_hws buf add pos keylen
+if ge p n
+ret false
+end
+sep = get buf p
+if not or eq sep 61 eq sep 58
+ret false
+end
+p = oh_skip_hws buf add p 1
+if ge p n
+ret false
+end
+q = get buf p
+if not or eq q 34 eq q 39
+ret false
+end
+p = add p 1
+cnt = ulong 0
+while lt p n bound 512
+c = get buf p
+if eq c q
+ret ge cnt 16
+end
+if not oh_is_b64_tok c
+ret false
+end
+cnt = add cnt 1
+p = add p 1
+end
+ret false
+end
+
+fn oh_scan_generic_secret buf view uchar * to bool
+n = len buf
+i = ulong 0
+while lt i n bound 1024
+if oh_match_ci_at buf i oh_t_ak_api
+if oh_check_generic_at buf i len oh_t_ak_api
+ret true
+end
+end
+if oh_match_ci_at buf i oh_t_ak_apikey
+if oh_check_generic_at buf i len oh_t_ak_apikey
+ret true
+end
+end
+if oh_match_ci_at buf i oh_t_ak_sec
+if oh_check_generic_at buf i len oh_t_ak_sec
+ret true
+end
+end
+if oh_match_ci_at buf i oh_t_ak_priv
+if oh_check_generic_at buf i len oh_t_ak_priv
+ret true
+end
+end
+if oh_match_ci_at buf i oh_t_ak_auth
+if oh_check_generic_at buf i len oh_t_ak_auth
+ret true
+end
+end
+if oh_match_ci_at buf i oh_t_ak_bear
+if oh_check_generic_at buf i len oh_t_ak_bear
+ret true
+end
+end
+i = add i 1
+end
+ret false
+end
+
+fn oh_user_path_len buf view uchar * pos ulong to ulong
+n = len buf
+plen = ulong 0
+sep = uchar 47
+if oh_match_at buf pos oh_t_home
+plen = len oh_t_home
+else
+if oh_match_at buf pos oh_t_users
+plen = len oh_t_users
+else
+if and oh_is_alpha get buf pos lt add pos 9 n
+if oh_match_ci_at buf add pos 1 oh_t_wusers
+plen = ulong 9
+sep = uchar 92
+else
+if oh_match_ci_at buf add pos 1 oh_t_wusers2
+plen = ulong 9
+sep = uchar 47
+end
+end
+end
+end
+end
+if eq plen 0
+ret ulong 0
+end
+p = add pos plen
+ulen = ulong 0
+while lt p n bound 512
+c = get buf p
+if oh_is_path_char c
+ulen = add ulen 1
+p = add p 1
+else
+break
+end
+end
+if and gt ulen 0 lt p n
+if eq get buf p sep
+ret sub add p 1 pos
+end
+end
+ret ulong 0
+end
+
+fn oh_scan_secrets_raw buf view uchar * to ulong
+n = len buf
+i = ulong 0
+while lt i n bound 1024
+c = get buf i
+note AWS Access Key: AKIA[0-9A-Z]{16}
+if eq c 65
+if oh_match_at buf i oh_t_akia
+if ge oh_count_upper_alnum buf add i 4 16
+ret OH_ERR_PRIV_AWS_KEY
+end
+end
+if oh_match_at buf i oh_t_aiza
+if ge oh_count_tok buf add i 4 30
+ret OH_ERR_PRIV_GOOGLE_KEY
+end
+end
+end
+note GitHub PAT
+if eq c 103
+if oh_check_gh_at buf i
+ret OH_ERR_PRIV_GITHUB_TOKEN
+end
+end
+note Anthropic / OpenAI / Stripe keys
+if or eq c 115 eq c 114
+if oh_check_stripe_at buf i
+ret OH_ERR_PRIV_STRIPE_KEY
+end
+if oh_match_at buf i oh_t_sk_ant
+if ge oh_count_tok buf add i 7 20
+ret OH_ERR_PRIV_ANTHROPIC_KEY
+end
+end
+if oh_match_at buf i oh_t_sk
+if ge oh_count_tok buf add i 3 20
+ret OH_ERR_PRIV_OPENAI_KEY
+end
+end
+end
+note HuggingFace token: hf_[A-Za-z0-9]{34,}
+if eq c 104
+if oh_match_at buf i oh_t_hf
+if ge oh_count_alnum buf add i 3 34
+ret OH_ERR_PRIV_HF_TOKEN
+end
+end
+end
+note PEM private key block
+if eq c 45
+if oh_match_at buf i oh_t_pem_beg
+j = add i len oh_t_pem_beg
+while lt j n bound 512
+if oh_match_at buf j oh_t_pem_end
+ret OH_ERR_PRIV_PEM_KEY
+end
+j = add j 1
+end
+end
+end
+i = add i 1
+end
+if oh_scan_generic_secret buf
+ret OH_ERR_PRIV_GENERIC_SECRET
+end
+ret OH_OK
+end
+
+fn oh_scan_paths_raw buf view uchar * to ulong
+n = len buf
+i = ulong 0
+while lt i n bound 1024
+if gt oh_user_path_len buf i 0
+ret OH_ERR_PRIV_USER_PATH
+end
+if and eq get buf i 46 lt add i 2 n
+if eq get buf add i 1 46
+c2 = get buf add i 2
+if or eq c2 47 eq c2 92
+ret OH_ERR_PRIV_TRAVERSAL
+end
+end
+end
+i = add i 1
+end
+ret OH_OK
+end
+
+fn oh_privacy_check payload view uchar * to ulong
+if eq len payload 0
+ret OH_ERR_EMPTY_PAYLOAD
+end
+rc = oh_scan_secrets_raw payload
+if ne rc OH_OK
+ret rc
+end
+rc = oh_scan_paths_raw payload
+if ne rc OH_OK
+ret rc
+end
+norm = new uchar 512 0
+nn = oh_normalize_obfuscation payload norm
+rc = oh_scan_secrets_raw part norm 0 nn
+if ne rc OH_OK
+ret rc
+end
+rc = oh_scan_paths_raw part norm 0 nn
+if ne rc OH_OK
+ret rc
+end
+leet = new uchar 512 0
+ln = oh_normalize_leet part norm 0 nn leet
+if oh_scan_generic_secret part leet 0 ln
+ret OH_ERR_PRIV_GENERIC_SECRET
+end
+ret OH_OK
+end
+
+fn oh_scrub_paths src view uchar * dst edit uchar * to ulong
+n = len src
+cap = len dst
+i = ulong 0
+out_n = ulong 0
+while lt i n bound 1024
+plen = oh_user_path_len src i
+if gt plen 0
+if lt add out_n 1 cap
+put dst out_n uchar 126
+put dst add out_n 1 uchar 47
+out_n = add out_n 2
+end
+i = add i plen
+continue
+end
+if lt out_n cap
+put dst out_n get src i
+out_n = add out_n 1
+end
+i = add i 1
+end
+ret out_n
+end
+
+note --- Strict Authority Boundary Enforcement ---
+
+fn oh_scan_escalation_raw buf view uchar * to bool
+n = len buf
+i = ulong 0
+while lt i n bound 1024
+if oh_match_ci_at buf i oh_t_esc_exec
+ret true
+end
+if oh_match_ci_at buf i oh_t_esc_sudo
+ret true
+end
+if oh_match_ci_at buf i oh_t_esc_chmod
+ret true
+end
+if oh_match_ci_at buf i oh_t_esc_chown
+ret true
+end
+if oh_match_ci_at buf i oh_t_esc_ident
+ret true
+end
+if oh_match_ci_at buf i oh_t_esc_seed
+ret true
+end
+if oh_match_ci_at buf i oh_t_esc_admin
+ret true
+end
+i = add i 1
+end
+ret false
+end
+
+fn oh_check_authority cap_flags ulong payload view uchar * to ulong
+if ne and cap_flags OH_CAP_LOCAL_EXEC 0
+ret OH_ERR_AUTH_EXEC
+end
+if ne and cap_flags OH_CAP_SECRET_ACCESS 0
+ret OH_ERR_AUTH_SECRET
+end
+if ne and cap_flags OH_CAP_IDENTITY_MUTATE 0
+ret OH_ERR_AUTH_IDENTITY
+end
+if ne and cap_flags OH_CAP_ADMIN_RIGHTS 0
+ret OH_ERR_AUTH_ADMIN
+end
+if ne cap_flags 0
+ret OH_ERR_AUTH_UNKNOWN
+end
+if oh_scan_escalation_raw payload
+ret OH_ERR_AUTH_PAYLOAD_ESC
+end
+norm = new uchar 512 0
+nn = oh_normalize_obfuscation payload norm
+if oh_scan_escalation_raw part norm 0 nn
+ret OH_ERR_AUTH_PAYLOAD_ESC
+end
+ret OH_OK
+end

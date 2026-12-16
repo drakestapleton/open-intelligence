@@ -1,0 +1,91 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Called on decoded text before tokenization. No approval by the pool can grant local consent.
+const OI_INVITE ulong 0
+const OI_APPROVE ulong 1
+const OI_OPEN ulong 64
+const OI_METER ulong 2
+const OI_VERIFY ulong 4
+const OI_OVERFLOW ulong 8
+const OI_ONION ulong 16
+const OI_FIREWALL ulong 32
+const OI_DEFAULT ulong 36
+text secretDir ".ssh/"
+text secretName "id_ed25519"
+text redacted "[withheld]\n"
+
+fn oiSecret payload view uchar * to bool
+  if ne oh_privacy_check payload OH_OK
+    ret true
+  end
+  if ne oh_check_authority 0 payload OH_OK
+    ret true
+  end
+  for i ulong len payload bound 512
+    if lt get payload i 32
+      if and ne get payload i 9 ne get payload i 10
+        ret true
+      end
+    end
+    if or oh_match_ci_at payload i oh_t_sk oh_match_ci_at payload i secretDir
+      ret true
+    end
+    if or oh_match_ci_at payload i oh_t_users oh_match_ci_at payload i oh_t_home
+      ret true
+    end
+    if or oh_match_ci_at payload i secretName oh_match_ci_at payload i oh_t_wusers
+      ret true
+    end
+    if or oh_match_ci_at payload i oh_t_wusers2 oh_match_ci_at payload i oh_t_pem_beg
+      ret true
+    end
+    if or oh_match_ci_at payload i oh_t_ak_bear oh_match_ci_at payload i oh_t_ak_api
+      ret true
+    end
+    if or oh_match_ci_at payload i oh_t_ak_sec oh_match_ci_at payload i oh_t_ak_priv
+      ret true
+    end
+    if or oh_match_ci_at payload i oh_t_ak_auth oh_match_ci_at payload i oh_t_ak_apikey
+      ret true
+    end
+  end
+  ret false
+end
+
+fn safePublicText payload view uchar * to bool
+  if or eq len payload 0 gt len payload 512
+    ret false
+  end
+  plain = new uchar 512 0
+  clean = new uchar 512 0
+  copyTo plain 0 payload
+  n = len payload
+  note Every nonterminal pass removes at least one byte. Empty output is a refusal.
+  while gt n 0 bound 512
+    if oiSecret part plain 0 n
+      ret false
+    end
+    m = oh_normalize_obfuscation part plain 0 n clean
+    if eq m n
+      ret true
+    end
+    copyTo plain 0 part clean 0 m
+    n = m
+  end
+  ret false
+end
+
+fn allowPublic flags ulong custom bool optIn bool consent bool payload view uchar * to int
+  if not and optIn consent
+    ret 65
+  end
+  if eq and flags OI_FIREWALL 0
+    ret 65
+  end
+  if and custom eq and flags OI_OVERFLOW 0
+    ret 65
+  end
+  if not safePublicText payload
+    ret 65
+  end
+  ret 0
+end

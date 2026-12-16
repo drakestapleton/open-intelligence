@@ -1,0 +1,46 @@
+text invitePass "oi-pool:// root endorsement=ok target mismatch=61 altered=61\n"
+fn main to int
+  a = new uchar 65536 0
+  b = new uchar 65536 0
+  ia = new ulong 8 0
+  ib = new ulong 8 0
+  root = new uchar 32 1
+  user = new uchar 32 2
+  peer = new uchar 32 0
+  uri = new uchar 131280 0
+  ues_pubkey user peer
+  n = pmCreate a root OI_DEFAULT
+  if ne pmGenesis a n ia 0
+    ret 1
+  end
+  n = pmBegin a ia b
+  n = pmEnroll b n peer 1
+  if not pmSign b n root
+    ret 2
+  end
+  if ne pmAdvance a ia b n ib 0
+    ret 3
+  end
+  k = inviteEncode b ib peer root uri
+  if eq k 0
+    ret 4
+  end
+  if ne inviteDecode part uri 0 k peer a ia 0
+    ret 5
+  end
+  if not same part a 0 n part b 0 n
+    ret 6
+  end
+  if ne inviteDecode part uri 0 k user a ia 61
+    ret 7
+  end
+  if ne inviteDecode part uri 0 10 peer a ia 61
+    ret 8
+  end
+  put uri 82 xor get uri 82 1
+  if ne inviteDecode part uri 0 k peer a ia 61
+    ret 9
+  end
+  say invitePass
+  ret 0
+end

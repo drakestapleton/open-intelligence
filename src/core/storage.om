@@ -1,0 +1,232 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Each local profile has a private seed and a single-writer, append-only history.
+note The first record is a genesis or a device-bound invite. Every successor is raw OMPL01.
+text seedSuffix ".seed"
+text entrySuffix ".ompl"
+text period "."
+text pkLabel "pool="
+text epochLabel " epoch="
+text policyLabel " policy="
+text memberLabel " members="
+text adminLabel " coadmins="
+text revokedLabel " revoked="
+text memberLine "member "
+text revokedLine "revoked "
+text roleLabel " role="
+text adminLine " admin"
+text youActive "local=active\n"
+text youRevoked "local=revoked\n"
+
+fn optIs index ulong word view uchar * to bool
+  buf = new uchar 128 0
+  n = argread index buf 0 len buf
+  if ne n long len word
+    ret false
+  end
+  ret same part buf 0 len word word
+end
+
+fn optKey i ulong pk edit uchar 32 to bool
+  buf = new uchar 64 0
+  if ne argread i buf 0 len buf 64
+    ret false
+  end
+  ret hexRead buf pk
+end
+
+fn parseNum s view uchar * limit ulong to ulong
+  if eq len s 0
+    ret 18446744073709551615
+  end
+  v = ulong 0
+  for i ulong len s bound 9223372036854775807
+    c = get s i
+    if or lt c 48 gt c 57
+      ret 18446744073709551615
+    end
+    digit = sub ulong c 48
+    if gt digit limit
+      ret 18446744073709551615
+    end
+    if gt v div sub limit digit 10
+      ret 18446744073709551615
+    end
+    v = add mul v 10 digit
+  end
+  ret v
+end
+
+fn optNum i ulong limit ulong to ulong
+  b = new uchar 20 0
+  n = argread i b 0 len b
+  if le n 0
+    ret 18446744073709551615
+  end
+  ret parseNum part b 0 ulong n limit
+end
+
+fn displayKey pk view uchar * to void
+  hex = new uchar 64 0
+  hexWrite hex 0 pk
+  say hex
+end
+
+fn profilePath profile view uchar * slot ulong path edit uchar 4096 to ulong
+  n = len profile
+  if or eq n 0 gt n 4069
+    ret 0
+  end
+  copyTo path 0 profile
+  if eq slot 0
+    copyTo path n seedSuffix
+    ret add n len seedSuffix
+  end
+  b = new uchar 20 0
+  pos = ulong 20
+  while gt slot 0 bound 20
+    pos = sub pos 1
+    put b pos uchar add 48 rem slot 10
+    slot = div slot 10
+  end
+  put path n 46
+  n = add n 1
+  copyTo path n part b pos sub 20 pos
+  n = add n sub 20 pos
+  copyTo path n entrySuffix
+  ret add n len entrySuffix
+end
+
+note Exclusive creation protects the current head against two writers selecting the same next slot.
+fn storeNew profile view uchar * slot ulong bytes view uchar * to int
+  path = new uchar 4096 0
+  n = profilePath profile slot path
+  if eq n 0
+    ret 64
+  end
+  fd = fopen path 0 n 193 384
+  if lt fd 0
+    if eq fd -17
+      ret 74
+    end
+    ret 73
+  end
+  ok = sendAllBytes int fd bytes
+  rc = fclose int fd
+  if not and ok eq rc 0
+    ret 73
+  end
+  ret 0
+end
+
+fn loadSlot profile view uchar * slot ulong buf edit uchar * to long
+  path = new uchar 4096 0
+  n = profilePath profile slot path
+  if eq n 0
+    ret -1
+  end
+  fd = fopen path 0 n 0 0
+  if lt fd 0
+    if eq fd -2
+      ret -2
+    end
+    ret -1
+  end
+  nr = readToEnd int fd buf
+  if ne fclose int fd 0
+    ret -1
+  end
+  ret nr
+end
+
+fn pmFirst profile view uchar * pk view uchar 32 m edit uchar 65536 ix edit ulong 8 to int
+  buf = new uchar 131280 0
+  r = loadSlot profile 1 buf
+  if lt r 0
+    ret 66
+  end
+  n = ulong r
+  if lt n PM_MIN
+    ret 61
+  end
+  if same part buf 0 len inviteTag inviteTag
+    ret inviteDecode part buf 0 n pk m ix
+  end
+  if gt n PM_MAX
+    ret 61
+  end
+  copyTo m 0 part buf 0 n
+  if not same pk part m 14 32
+    ret 61
+  end
+  ret pmGenesis m n ix
+end
+
+note Returns the next free history slot or a negative status. A torn record is fatal.
+fn pmLoad profile view uchar * pk view uchar 32 m edit uchar 65536 ix edit ulong 8 to long
+  rc = pmFirst profile pk m ix
+  if ne rc 0
+    ret neg long rc
+  end
+  b = new uchar 65536 0
+  ib = new ulong 8 0
+  slot = ulong 2
+  while true bound 9223372036854775807
+    r = loadSlot profile slot b
+    if eq r -2
+      ret long slot
+    end
+    if lt r 0
+      ret -61
+    end
+    rc = pmAdvance m ix b ulong r ib
+    if ne rc 0
+      ret neg long rc
+    end
+    copyTo m 0 part b 0 ulong r
+    for i ulong 8
+      put ix i get ib i
+    end
+    slot = add slot 1
+  end
+  ret -74
+end
+
+fn pmShow m view uchar 65536 ix view ulong 8 pk view uchar 32 to int
+  say pkLabel
+  displayKey part m 14 32
+  say epochLabel
+  printNum get ix 0
+  say policyLabel
+  printNum get ix 1
+  say memberLabel
+  printNum get ix 4
+  say adminLabel
+  printNum get ix 2
+  say revokedLabel
+  printNum get ix 6
+  say lf
+  memberKey = new uchar 32 0
+  for i ulong get ix 4 bound 65535
+    p = add get ix 3 mul i 40
+    readKey m p memberKey
+    say memberLine
+    displayKey memberKey
+    say roleLabel
+    printNum leRead m add p 32 8
+    if ne pmFind m ix PM_VOTE memberKey 0
+      say adminLine
+    end
+    say lf
+  end
+  for i ulong get ix 6 bound 65535
+    say revokedLine
+    displayKey part m add get ix 5 mul i 32 32
+    say lf
+  end
+  if not pmActive m ix pk
+    say youRevoked
+    ret 65
+  end
+  say youActive
+  ret 0
+end

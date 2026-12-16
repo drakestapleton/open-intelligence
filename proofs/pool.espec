@@ -1,0 +1,18 @@
+espec_version 1
+namespace OpenIntelligence
+axiom_optin 0
+
+theorem two_epoch_steps
+  params (a:Int) (b:Int) (c:Int)
+  assume s1 : b >= a + 1
+  assume s2 : c >= b + 1
+  conclude a + 2 <= c
+  proof farkas 0 1 1
+end
+
+theorem safe_signing_length
+  params (co:Int) (members:Int) (bans:Int)
+  assume fits : 188 + 32 * co + 40 * members + 32 * bans <= 65536
+  conclude 124 + 32 * co + 40 * members + 32 * bans <= 65504
+  proof farkas 32 1
+end

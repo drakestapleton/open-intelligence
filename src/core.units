@@ -1,0 +1,11 @@
+src/vendor/net/sha256.om
+src/vendor/net/sha512.om
+src/vendor/net/ed25519.om
+src/vendor/net/ed_sign.om
+src/vendor/humanity/firewall.om
+src/core/bytes.om
+src/core/privacy_fw.om
+src/core/pool_manifest.om
+src/core/invite.om
+src/core/storage.om
+src/core/commands.om

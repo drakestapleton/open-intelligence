@@ -1,0 +1,11 @@
+espec_version 1
+namespace OpenIntelligence
+axiom_optin 0
+
+theorem broken_epoch
+  params (a:Int) (b:Int) (c:Int)
+  assume s1 : b >= a
+  assume s2 : c >= b + 1
+  conclude a + 2 <= c
+  proof farkas 0 1 1
+end

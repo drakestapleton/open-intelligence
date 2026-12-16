@@ -1,0 +1,290 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text cmdIdentity "identity"
+text cmdCreate "create"
+text cmdKey "key"
+text cmdShow "show"
+text cmdEnroll "enroll"
+text cmdInvite "invite"
+text cmdJoin "join"
+text cmdRevoke "revoke"
+text cmdPolicy "policy"
+text cmdExport "export"
+text cmdApply "apply"
+text cmdCheck "public-check"
+text optPublic "--opt-in"
+text optConsent "--consent"
+text helpCli "Open Intelligence\n  identity PROFILE | key PROFILE | create POOL | show PROFILE\n  enroll POOL KEY ROLE [KEY ROLE ...] | revoke POOL KEY | policy POOL FLAGS\n  invite POOL KEY | join PROFILE < invite.txt\n  export POOL | apply PROFILE < epoch.ompl\n  public-check PROFILE --opt-in --consent < prompt.txt\n  Roles: 0 client, 1 idle, 2 always ready, 3 co-admin. Use a private directory.\n"
+text badManifest "Refused malformed or untrusted input.\n"
+text staleHead "Refused duplicate, stale or skipped pool state.\n"
+text noProfile "Cannot load profile.\n"
+text noStore "Cannot persist profile.\n"
+text denied "Permission denied by policy.\n"
+
+fn pmInitialize profile view uchar * seed edit uchar 32 to int
+  if ne argcnt 3
+    ret 64
+  end
+  if not entropy seed
+    ret 73
+  end
+  rc = storeNew profile 0 seed
+  if ne rc 0
+    ret rc
+  end
+  pk = new uchar 32 0
+  ues_pubkey seed pk
+  if optIs 1 cmdIdentity
+    displayKey pk
+    say lf
+    ret 0
+  end
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  n = pmCreate m seed OI_DEFAULT
+  if ne pmGenesis m n ix 0
+    ret 61
+  end
+  rc = storeNew profile 1 part m 0 n
+  if ne rc 0
+    ret rc
+  end
+  ret pmShow m ix pk
+end
+
+fn pmJoin profile view uchar * pk view uchar 32 to int
+  raw = new uchar 131280 0
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  if ne argcnt 3
+    ret 64
+  end
+  r = readToEnd 0 raw
+  if le r 0
+    ret 61
+  end
+  n = ulong r
+  if eq get raw sub n 1 10
+    n = sub n 1
+  end
+  rc = inviteDecode part raw 0 n pk m ix
+  if ne rc 0
+    ret rc
+  end
+  rc = storeNew profile 1 part raw 0 n
+  if ne rc 0
+    ret rc
+  end
+  ret pmShow m ix pk
+end
+
+fn pmInvite m view uchar 65536 ix view ulong 8 seed view uchar 32 to int
+  pk = new uchar 32 0
+  code = new uchar 131280 0
+  if ne argcnt 4
+    ret 64
+  end
+  if not optKey 3 pk
+    ret 61
+  end
+  n = inviteEncode m ix pk seed code
+  if eq n 0
+    ret 61
+  end
+  say part code 0 n
+  say lf
+  ret 0
+end
+
+fn pmPreview flags ulong to int
+  prompt = new uchar 512 0
+  r = readToEnd 0 prompt
+  if and gt r 0 eq argcnt 5
+    enabled = optIs 3 optPublic
+    ok = optIs 4 optConsent
+    if eq allowPublic flags true enabled ok part prompt 0 ulong r 0
+      say part prompt 0 ulong r
+      ret 0
+    end
+  end
+  say redacted
+  ret 65
+end
+
+fn pmModify m edit uchar 65536 n ulong to ulong
+  pk = new uchar 32 0
+  if optIs 1 cmdPolicy
+    if ne argcnt 4
+      ret 0
+    end
+    flags = optNum 3 127
+    if not policyOK flags
+      ret 0
+    end
+    leWrite m 46 8 flags
+    ret n
+  end
+  if optIs 1 cmdRevoke
+    if ne argcnt 4
+      ret 0
+    end
+    if not optKey 3 pk
+      ret 0
+    end
+    ret pmRevoke m n pk
+  end
+  if not optIs 1 cmdEnroll
+    ret 0
+  end
+  if or lt argcnt 5 eq rem argcnt 2 0
+    ret 0
+  end
+  pos = ulong 3
+  while lt pos ulong argcnt bound 9223372036854775807
+    if not optKey pos pk
+      ret 0
+    end
+    n = pmEnroll m n pk optNum add pos 1 3
+    if eq n 0
+      ret 0
+    end
+    pos = add pos 2
+  end
+  ret n
+end
+
+fn pmCandidate m view uchar 65536 ix view ulong 8 b edit uchar 65536 seed view uchar 32 to ulong
+  if optIs 1 cmdApply
+    if ne argcnt 3
+      ret 0
+    end
+    r = readToEnd 0 b
+    if le r 0
+      ret 0
+    end
+    ret ulong r
+  end
+  pk = new uchar 32 0
+  ues_pubkey seed pk
+  if not same pk part m 14 32
+    if eq pmFind m ix PM_VOTE pk 0
+      ret 0
+    end
+  end
+  n = pmBegin m ix b
+  if eq n 0
+    ret 0
+  end
+  n = pmModify b n
+  if not pmSign b n seed
+    ret 0
+  end
+  ret n
+end
+
+fn pmEdit profile view uchar * slot ulong m view uchar 65536 ix view ulong 8 seed view uchar 32 to int
+  b = new uchar 65536 0
+  ib = new ulong 8 0
+  n = pmCandidate m ix b seed
+  rc = pmAdvance m ix b n ib
+  if ne rc 0
+    ret rc
+  end
+  rc = storeNew profile slot part b 0 n
+  if ne rc 0
+    ret rc
+  end
+  pk = new uchar 32 0
+  ues_pubkey seed pk
+  if not pmActive b ib pk
+    say youRevoked
+    ret 0
+  end
+  ret pmShow b ib pk
+end
+
+fn poolCommand profile view uchar * seed edit uchar 32 to int
+  if or optIs 1 cmdCreate optIs 1 cmdIdentity
+    ret pmInitialize profile seed
+  end
+  if ne loadSlot profile 0 seed 32
+    ret 66
+  end
+  pk = new uchar 32 0
+  ues_pubkey seed pk
+  if and optIs 1 cmdKey eq argcnt 3
+    displayKey pk
+    say lf
+    ret 0
+  end
+  if optIs 1 cmdJoin
+    ret pmJoin profile pk
+  end
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  r = pmLoad profile pk m ix
+  if lt r 0
+    ret int neg r
+  end
+  if and optIs 1 cmdShow eq argcnt 3
+    ret pmShow m ix pk
+  end
+  if not pmActive m ix pk
+    ret 65
+  end
+  if optIs 1 cmdCheck
+    ret pmPreview get ix 1
+  end
+  if optIs 1 cmdInvite
+    ret pmInvite m ix seed
+  end
+  if and optIs 1 cmdExport eq argcnt 3
+    say part m 0 add get ix 7 96
+    ret 0
+  end
+  if or optIs 1 cmdEnroll optIs 1 cmdRevoke
+    ret pmEdit profile ulong r m ix seed
+  end
+  if or optIs 1 cmdApply optIs 1 cmdPolicy
+    ret pmEdit profile ulong r m ix seed
+  end
+  ret 64
+end
+
+fn poolCli to int
+  if lt argcnt 3
+    ret 64
+  end
+  profile = new uchar 4096 0
+  idSeed = new uchar 32 0
+  k = argread 2 profile 0 4069
+  if le k 0
+    ret 64
+  end
+  rc = poolCommand part profile 0 ulong k idSeed
+  for i ulong 32
+    put idSeed i 0
+  end
+  ret rc
+end
+
+fn report rc int to int
+  if eq rc 61
+    ok = sendAllBytes 2 badManifest
+  end
+  if eq rc 64
+    ok = sendAllBytes 2 helpCli
+  end
+  if eq rc 65
+    ok = sendAllBytes 2 denied
+  end
+  if eq rc 66
+    ok = sendAllBytes 2 noProfile
+  end
+  if eq rc 73
+    ok = sendAllBytes 2 noStore
+  end
+  if eq rc 74
+    ok = sendAllBytes 2 staleHead
+  end
+  ret rc
+end

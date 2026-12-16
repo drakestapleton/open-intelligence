@@ -1,0 +1,149 @@
+note Public fixtures check correctly signed but unauthorized transitions independently of bad signatures.
+text admissionPass "OMPL01 prior authority, fork, root, skip, tombstone, roles, counts, length, epoch ceiling PASS\n"
+
+fn signedRefusal a view uchar 65536 ia view ulong 8 b edit uchar 65536 n ulong seed view uchar 32 want int to void
+  ib = new ulong 8 0
+  if not pmSign b n seed
+    exit 11
+  end
+  if ne pmCheck b n ib 0
+    exit 12
+  end
+  if ne pmAdvance a ia b n ib want
+    exit 13
+  end
+end
+
+fn rosterChecks a view uchar 65536 ia view ulong 8 root view uchar 32 to void
+  b = new uchar 65536 0
+  ib = new ulong 8 0
+  seed = new uchar 32 4
+  pk = new uchar 32 0
+  ues_pubkey seed pk
+  n = pmBegin a ia b
+  if ne pmEnroll b n pk 1 0
+    exit 14
+  end
+  n = pmRemove b n PM_BAN pk
+  n = pmEnroll b n pk 1
+  signedRefusal a ia b n root 61
+  n = pmBegin a ia b
+  n = pmInsert b n PM_MEM pk 1
+  ok = pmSign b n root
+  if ne pmCheck b n ib 61
+    exit 15
+  end
+  n = pmBegin a ia b
+  pk2 = new uchar 32 0
+  member = new uchar 32 3
+  ues_pubkey member pk2
+  n = pmRemove b n PM_MEM pk2
+  signedRefusal a ia b n root 61
+  n = pmBegin a ia b
+  ix = pmFind a ia PM_MEM pk2
+  leWrite b add ix 32 8 3
+  ok = pmSign b n root
+  if ne pmCheck b n ib 61
+    exit 16
+  end
+  n = pmBegin a ia b
+  readKey a add get ia 3 40 pk
+  copyTo b get ia 3 pk
+  ok = pmSign b n root
+  if ne pmCheck b n ib 61
+    exit 17
+  end
+end
+
+fn shapeChecks a view uchar 65536 ia view ulong 8 to void
+  b = new uchar 65536 0
+  ib = new ulong 8 0
+  n = pmBegin a ia b
+  for i ulong n bound 65536
+    if pmIndex b i ib
+      exit 18
+    end
+  end
+  if or pmIndex b add n 1 ib pmIndex b 65537 ib
+    exit 19
+  end
+  for j ulong 3
+    pos = sub pmBase ia j 2
+    leWrite b pos 2 65535
+    if pmIndex b n ib
+      exit 20
+    end
+    leWrite b pos 2 pmCount ia j
+  end
+  if or policyOK 97 policyOK 128
+    exit 21
+  end
+  leWrite b 6 8 18446744073709551615
+  if not pmIndex b n ib
+    exit 22
+  end
+  after = new uchar 65536 0
+  if ne pmBegin b ib after 0
+    exit 23
+  end
+end
+
+fn lineageChecks b view uchar 65536 ib view ulong 8 root view uchar 32 to void
+  a = new uchar 65536 0
+  k = pmBegin b ib a
+  leWrite a 6 8 4
+  signedRefusal b ib a k root 74
+  k = pmBegin b ib a
+  p = sub k 128
+  put a p xor get a p 1
+  signedRefusal b ib a k root 61
+  k = pmBegin b ib a
+  other = new uchar 32 8
+  pk = new uchar 32 0
+  ues_pubkey other pk
+  copyTo a 14 pk
+  signedRefusal b ib a k other 61
+end
+
+fn main to int
+  a = new uchar 65536 0
+  b = new uchar 65536 0
+  ia = new ulong 8 0
+  ib = new ulong 8 0
+  root = new uchar 32 1
+  admin = new uchar 32 2
+  member = new uchar 32 3
+  revoked = new uchar 32 4
+  pk = new uchar 32 0
+  n = pmCreate a root OI_DEFAULT
+  if ne pmGenesis a n ia 0
+    ret 1
+  end
+  n = pmBegin a ia b
+  ues_pubkey admin pk
+  n = pmEnroll b n pk 3
+  ues_pubkey member pk
+  n = pmEnroll b n pk 2
+  ues_pubkey revoked pk
+  n = pmEnroll b n pk 1
+  n = pmRevoke b n pk
+  if not pmSign b n root
+    ret 2
+  end
+  if ne pmAdvance a ia b n ib 0
+    ret 3
+  end
+  shapeChecks b ib
+  rosterChecks b ib root
+  k = pmBegin b ib a
+  ues_pubkey member pk
+  k = pmEnroll a k pk 3
+  signedRefusal b ib a k member 61
+  signedRefusal b ib a k admin 61
+  k = pmBegin b ib a
+  leWrite a 46 8 44
+  signedRefusal b ib a k admin 61
+  lineageChecks b ib root
+  say admissionPass
+  ret 0
+end

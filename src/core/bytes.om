@@ -1,0 +1,185 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note All variable length inputs are checked before obtaining typed slices.
+text digits16 "0123456789abcdef"
+text lf "\n"
+text entropyDevice "/dev/urandom"
+
+fn same a view uchar * b view uchar * to bool
+  if ne len a len b
+    ret false
+  end
+  for i ulong len a bound 9223372036854775807
+    if ne get a i get b i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn copyTo dst edit uchar * pos ulong src view uchar * to void
+  for i ulong len src bound 9223372036854775807
+    put dst add pos i get src i
+  end
+end
+
+fn leRead buf view uchar * atByte ulong width ulong to ulong
+  x = ulong 0
+  for i ulong width bound 8
+    x = or x shl ulong get buf add atByte i mul i 8
+  end
+  ret x
+end
+
+fn leWrite buf edit uchar * atByte ulong width ulong x ulong to void
+  for i ulong width bound 8
+    put buf add atByte i uchar and shr x mul i 8 255
+  end
+end
+
+fn hexWrite outbuf edit uchar * pos ulong bytes view uchar * to void
+  for i ulong len bytes bound 9223372036854775807
+    v = get bytes i
+    p = add pos mul 2 i
+    put outbuf p get digits16 shr v 4
+    put outbuf add p 1 get digits16 and v 15
+  end
+end
+
+fn nybble c uchar to uchar
+  if and ge c 48 le c 57
+    ret sub c 48
+  end
+  if and ge c 97 le c 102
+    ret sub c 87
+  end
+  ret 16
+end
+
+fn hexRead src view uchar * dst edit uchar * to bool
+  if ne len src mul 2 len dst
+    ret false
+  end
+  for i ulong len dst bound 9223372036854775807
+    a = nybble get src mul 2 i
+    b = nybble get src add mul 2 i 1
+    if ge or a b 16
+      ret false
+    end
+    put dst i or shl a 4 b
+  end
+  ret true
+end
+
+fn sendAllBytes fd int buf view uchar * to bool
+  i = ulong 0
+  while lt i len buf bound 9223372036854775807
+    n = write fd buf i sub len buf i
+    if le n 0
+      ret false
+    end
+    i = add i ulong n
+  end
+  ret true
+end
+
+fn say buf view uchar * to void
+  if not sendAllBytes 1 buf
+    exit 90
+  end
+end
+
+fn readToEnd fd int buf edit uchar * to long
+  used = ulong 0
+  while lt used len buf bound 9223372036854775807
+    n = read fd buf used sub len buf used
+    if lt n 0
+      ret -1
+    end
+    if eq n 0
+      ret long used
+    end
+    used = add used ulong n
+  end
+  extra = new uchar 1 0
+  if ne read fd extra 0 1 0
+    ret -1
+  end
+  ret long used
+end
+
+fn fillBytes fd int buf edit uchar * to bool
+  used = ulong 0
+  while lt used len buf bound 9223372036854775807
+    n = read fd buf used sub len buf used
+    if le n 0
+      ret false
+    end
+    used = add used ulong n
+  end
+  ret true
+end
+
+fn entropy buf edit uchar * to bool
+  fd = fopen entropyDevice 0 len entropyDevice 0 0
+  if lt fd 0
+    ret false
+  end
+  ok = fillBytes int fd buf
+  r = fclose int fd
+  ret and ok eq r 0
+end
+
+fn printNum value ulong to void
+  b = new uchar 20 0
+  p = ulong 20
+  while true bound 20
+    p = sub p 1
+    put b p uchar add 48 rem value 10
+    value = div value 10
+    if eq value 0
+      break
+    end
+  end
+  say part b p sub 20 p
+end
+
+fn hashBytes buf view uchar * digest edit uchar 32 to void
+  if gt len buf len sh_dat
+    exit 61
+  end
+  for i ulong len buf bound 16777216
+    put sh_dat i get buf i
+  end
+  sh_all len buf
+  for i ulong 32
+    put digest i get sh_dig i
+  end
+end
+
+note Reject non-canonical, identity and non-prime-subgroup authority keys.
+fn validKey pk view uchar 32 to bool
+  w = new ulong 1024 0
+  l = new long 32 0
+  scalar = new uchar 32 0
+  zero = new uchar 32 0
+  canon = new uchar 32 0
+  edinit w
+  if eq edpdec w edna pk 0
+    ret false
+  end
+  if eq edpid w edna 1
+    ret false
+  end
+  edpenc w edna canon
+  if not same pk canon
+    ret false
+  end
+  edlset l
+  for i ulong 32
+    put scalar i uchar get l i
+  end
+  put scalar 0 sub get scalar 0 1
+  edsmul w zero scalar
+  edpadd w edq edna
+  ret eq edpid w edq 1
+end

@@ -1,0 +1,424 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note OMPL01. Arrays below are sized to the seeded Ed25519 message API.
+note An accepted head contains epoch, policy, admin count, member offset/count,
+note revocation offset/count, signer offset. All offsets follow length validation.
+text poolTag "OMPL01"
+text inviteTag "oi-pool://"
+const PM_MIN ulong 188
+const PM_MAX ulong 65536
+const PM_ADMIN ulong 56
+const PM_ROLE_ADMIN ulong 3
+const PM_VOTE ulong 0
+const PM_MEM ulong 1
+const PM_BAN ulong 2
+
+fn policyOK flags ulong to bool
+  if or gt flags 127 eq and flags OI_FIREWALL 0
+    ret false
+  end
+  ret ne and flags or OI_APPROVE OI_OPEN or OI_APPROVE OI_OPEN
+end
+
+fn pmIndex m view uchar 65536 n ulong ix edit ulong 8 to bool
+  if or lt n PM_MIN gt n PM_MAX
+    ret false
+  end
+  if not same part m 0 6 poolTag
+    ret false
+  end
+  put ix 0 leRead m 6 8
+  put ix 1 leRead m 46 8
+  if or eq get ix 0 0 not policyOK get ix 1
+    ret false
+  end
+  na = leRead m 54 2
+  if gt na 8
+    ret false
+  end
+  put ix 2 na
+  ma = add 58 mul na 32
+  if gt ma sub n 130
+    ret false
+  end
+  put ix 3 ma
+  nm = leRead m sub ma 2 2
+  put ix 4 nm
+  ba = add add ma mul nm 40 2
+  if gt ba sub n 128
+    ret false
+  end
+  put ix 5 ba
+  nb = leRead m sub ba 2 2
+  put ix 6 nb
+  p = add ba mul nb 32
+  if ne add p 128 n
+    ret false
+  end
+  put ix 7 add p 32
+  ret true
+end
+
+fn pmBase ix view ulong 8 which ulong to ulong
+  if eq which PM_VOTE
+    ret PM_ADMIN
+  end
+  ret get ix add 1 mul which 2
+end
+
+fn pmWidth which ulong to ulong
+  if eq which PM_MEM
+    ret 40
+  end
+  ret 32
+end
+
+fn pmCount ix view ulong 8 which ulong to ulong
+  ret get ix add 2 mul which 2
+end
+
+fn keyCmp a view uchar * b view uchar * to int
+  for i ulong 32
+    if lt get a i get b i
+      ret -1
+    end
+    if gt get a i get b i
+      ret 1
+    end
+  end
+  ret 0
+end
+
+note Binary lower bound, including the insertion point at the end.
+fn pmLower m view uchar 65536 ix view ulong 8 which ulong key view uchar * to ulong
+  lo = ulong 0
+  hi = pmCount ix which
+  stride = pmWidth which
+  base = pmBase ix which
+  while lt lo hi bound 17
+    mid = div add lo hi 2
+    pos = add base mul stride mid
+    if lt keyCmp part m pos 32 key 0
+      lo = add mid 1
+    else
+      hi = mid
+    end
+  end
+  ret add base mul stride lo
+end
+
+fn pmFind m view uchar 65536 ix view ulong 8 which ulong key view uchar * to ulong
+  if ne len key 32
+    ret 0
+  end
+  p = pmLower m ix which key
+  endPos = add pmBase ix which mul pmCount ix which pmWidth which
+  if lt p endPos
+    if same part m p 32 key
+      ret p
+    end
+  end
+  ret 0
+end
+
+fn pmSorted m view uchar 65536 ix view ulong 8 which ulong to bool
+  p = pmBase ix which
+  stride = pmWidth which
+  key = new uchar 32 0
+  for j ulong pmCount ix which bound 65535
+    readKey m p key
+    if ne j 0
+      if ge keyCmp part m sub p stride 32 key 0
+        ret false
+      end
+    end
+    if same part m 14 32 key
+      ret false
+    end
+    if eq which PM_MEM
+      if gt leRead m add p 32 8 2
+        ret false
+      end
+    end
+    p = add p stride
+  end
+  ret true
+end
+
+fn pmLists m view uchar 65536 ix view ulong 8 to bool
+  key = new uchar 32 0
+  for which ulong 3
+    if not pmSorted m ix which
+      ret false
+    end
+  end
+  for j ulong get ix 2 bound 8
+    p = add PM_ADMIN mul j 32
+    readKey m p key
+    if eq pmFind m ix PM_MEM key 0
+      ret false
+    end
+  end
+  for j ulong get ix 4 bound 65535
+    p = add get ix 3 mul j 40
+    readKey m p key
+    if ne pmFind m ix PM_BAN key 0
+      ret false
+    end
+  end
+  ret true
+end
+
+fn readKey m view uchar * pos ulong key edit uchar 32 to void
+  copyTo key 0 part m pos 32
+end
+
+note Validate exact bytes before treating a list as authority. Trust is separate.
+fn pmCheck m view uchar 65536 n ulong ix edit ulong 8 to int
+  if not pmIndex m n ix
+    ret 61
+  end
+  pk = new uchar 32 0
+  sg = new uchar 64 0
+  readKey m get ix 7 pk
+  if not validKey pk
+    ret 61
+  end
+  copyTo sg 0 part m sub n 64 64
+  if ne edverify pk m sub n 64 sg 0 1
+    ret 61
+  end
+  if not pmLists m ix
+    ret 61
+  end
+  for j ulong get ix 4 bound 65535
+    readKey m add get ix 3 mul j 40 pk
+    if not validKey pk
+      ret 61
+    end
+  end
+  ret 0
+end
+
+fn pmGenesis m view uchar 65536 n ulong ix edit ulong 8 to int
+  if ne pmCheck m n ix 0
+    ret 61
+  end
+  z = new uchar 32 0
+  if ne get ix 0 1
+    ret 74
+  end
+  issuer = new uchar 32 0
+  readKey m get ix 7 issuer
+  if not same part m 14 32 issuer
+    ret 61
+  end
+  if not same part m sub get ix 7 32 32 z
+    ret 61
+  end
+  ret 0
+end
+
+fn pmAuthority prev view uchar 65536 a view ulong 8 nextM view uchar 65536 b view ulong 8 to bool
+  if not same part prev 14 32 part nextM 14 32
+    ret false
+  end
+  s = get b 7
+  if same part prev 14 32 part nextM s 32
+    ret true
+  end
+  if eq pmFind prev a PM_VOTE part nextM s 32 0
+    ret false
+  end
+  note Delegates cannot change policy or delegate authority.
+  if ne get a 1 get b 1
+    ret false
+  end
+  if ne get a 2 get b 2
+    ret false
+  end
+  count = mul get a 2 32
+  ret same part prev PM_ADMIN count part nextM PM_ADMIN count
+end
+
+fn pmRetained prev view uchar 65536 a view ulong 8 nextM view uchar 65536 b view ulong 8 to bool
+  for j ulong get a 6 bound 65535
+    p = add get a 5 mul j 32
+    if eq pmFind nextM b PM_BAN part prev p 32 0
+      ret false
+    end
+  end
+  for j ulong get a 4 bound 65535
+    p = add get a 3 mul j 40
+    if eq pmFind nextM b PM_MEM part prev p 32 0
+      if eq pmFind nextM b PM_BAN part prev p 32 0
+        ret false
+      end
+    end
+  end
+  ret true
+end
+
+note prev and a are always the accepted head and its validated index.
+fn pmAdvance prev view uchar 65536 a view ulong 8 nextM view uchar 65536 n ulong b edit ulong 8 to int
+  if ne pmCheck nextM n b 0
+    ret 61
+  end
+  if le get b 0 get a 0
+    ret 74
+  end
+  if ne get b 0 add get a 0 1
+    ret 74
+  end
+  if not pmAuthority prev a nextM b
+    ret 61
+  end
+  h = new uchar 32 0
+  hashBytes part prev 0 add get a 7 96 h
+  if not same h part nextM sub get b 7 32 32
+    ret 61
+  end
+  if not pmRetained prev a nextM b
+    ret 61
+  end
+  ret 0
+end
+
+fn pmSign m edit uchar 65536 n ulong seed view uchar 32 to bool
+  if or lt n PM_MIN gt n PM_MAX
+    ret false
+  end
+  pk = new uchar 32 0
+  sg = new uchar 64 0
+  ues_pubkey seed pk
+  copyTo m sub n 96 pk
+  ues_sign seed m sub n 64 sg
+  copyTo m sub n 64 sg
+  ret true
+end
+
+fn pmCreate m edit uchar 65536 seed view uchar 32 flags ulong to ulong
+  if not policyOK flags
+    ret 0
+  end
+  pk = new uchar 32 0
+  ues_pubkey seed pk
+  for j ulong PM_MIN
+    put m j 0
+  end
+  copyTo m 0 poolTag
+  leWrite m 6 8 1
+  copyTo m 14 pk
+  leWrite m 46 8 flags
+  if not pmSign m PM_MIN seed
+    ret 0
+  end
+  ret PM_MIN
+end
+
+fn pmBegin prev view uchar 65536 a view ulong 8 m edit uchar 65536 to ulong
+  n = add get a 7 96
+  if eq get a 0 18446744073709551615
+    ret 0
+  end
+  h = new uchar 32 0
+  hashBytes part prev 0 n h
+  copyTo m 0 part prev 0 n
+  leWrite m 6 8 add get a 0 1
+  copyTo m sub n 128 h
+  ret n
+end
+
+fn pmInsert m edit uchar 65536 n ulong which ulong pk view uchar 32 role ulong to ulong
+  ix = new ulong 8 0
+  if not pmIndex m n ix
+    ret 0
+  end
+  width = pmWidth which
+  if gt add n width PM_MAX
+    ret 0
+  end
+  if and eq which PM_VOTE eq get ix 2 8
+    ret 0
+  end
+  if ne pmFind m ix which pk 0
+    ret 0
+  end
+  pos = pmLower m ix which pk
+  p = n
+  while gt p pos bound 65536
+    p = sub p 1
+    put m add p width get m p
+  end
+  copyTo m pos pk
+  if eq which PM_MEM
+    leWrite m add pos 32 8 role
+  end
+  leWrite m sub pmBase ix which 2 2 add pmCount ix which 1
+  ret add n width
+end
+
+fn pmRemove m edit uchar 65536 n ulong which ulong pk view uchar 32 to ulong
+  ix = new ulong 8 0
+  if not pmIndex m n ix
+    ret 0
+  end
+  pos = pmFind m ix which pk
+  if eq pos 0
+    ret 0
+  end
+  width = pmWidth which
+  p = add pos width
+  while lt p n bound 65536
+    put m sub p width get m p
+    p = add p 1
+  end
+  leWrite m sub pmBase ix which 2 2 sub pmCount ix which 1
+  ret sub n width
+end
+
+fn pmEnroll m edit uchar 65536 n ulong pk view uchar 32 role ulong to ulong
+  ix = new ulong 8 0
+  if not pmIndex m n ix
+    ret 0
+  end
+  if or gt role PM_ROLE_ADMIN not validKey pk
+    ret 0
+  end
+  if same part m 14 32 pk
+    ret 0
+  end
+  if ne pmFind m ix PM_BAN pk 0
+    ret 0
+  end
+  pos = pmFind m ix PM_MEM pk
+  if eq role PM_ROLE_ADMIN
+    if eq pos 0
+      n = pmInsert m n PM_MEM pk 0
+    end
+    ret pmInsert m n PM_VOTE pk 0
+  end
+  if ne pos 0
+    leWrite m add pos 32 8 role
+    ret n
+  end
+  ret pmInsert m n PM_MEM pk role
+end
+
+fn pmRevoke m edit uchar 65536 n ulong pk view uchar 32 to ulong
+  ix = new ulong 8 0
+  if not pmIndex m n ix
+    ret 0
+  end
+  if ne pmFind m ix PM_VOTE pk 0
+    n = pmRemove m n PM_VOTE pk
+  end
+  n = pmRemove m n PM_MEM pk
+  ret pmInsert m n PM_BAN pk 0
+end
+
+fn pmActive m view uchar 65536 ix view ulong 8 pk view uchar 32 to bool
+  if same part m 14 32 pk
+    ret true
+  end
+  ret ne pmFind m ix PM_MEM pk 0
+end

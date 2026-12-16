@@ -1,0 +1,105 @@
+note Deterministic public test identities. Never used in the application.
+text manifestPass "OMPL01 epoch=3 active=2 revoked=1 coadmin=1 signature=61 rollback=74 unauthorized=61\n"
+fn fixtureKey marker uchar seed edit uchar 32 pk edit uchar 32 to void
+  for j ulong 32
+    put seed j add marker uchar j
+  end
+  ues_pubkey seed pk
+end
+fn acceptance c view uchar 65536 ic view ulong 8 to bool
+  unused = new uchar 32 0
+  pk = new uchar 32 0
+  fixtureKey 2 unused pk
+  if not pmActive c ic pk
+    ret false
+  end
+  fixtureKey 4 unused pk
+  ret pmActive c ic pk
+end
+fn firstTwo b edit uchar 65536 ib edit ulong 8 to ulong
+  a = new uchar 65536 0
+  ia = new ulong 8 0
+  root = new uchar 32 0
+  peer = new uchar 32 0
+  pk = new uchar 32 0
+  fixtureKey 1 root pk
+  n = pmCreate a root OI_DEFAULT
+  if ne pmGenesis a n ia 0
+    exit 1
+  end
+  n = pmBegin a ia b
+  fixtureKey 2 peer pk
+  n = pmEnroll b n pk 3
+  fixtureKey 3 peer pk
+  n = pmEnroll b n pk 1
+  fixtureKey 4 peer pk
+  n = pmEnroll b n pk 2
+  if not pmSign b n root
+    exit 2
+  end
+  if ne pmAdvance a ia b n ib 0
+    exit 3
+  end
+  ret n
+end
+
+fn main to int
+  b = new uchar 65536 0
+  c = new uchar 65536 0
+  ib = new ulong 8 0
+  ic = new ulong 8 0
+  ia = new ulong 8 0
+  peer = new uchar 32 0
+  pk = new uchar 32 0
+  n = firstTwo b ib
+  k = pmBegin b ib c
+  fixtureKey 3 peer pk
+  k = pmRevoke c k pk
+  if eq k 0
+    ret 4
+  end
+  ok = pmSign c k peer
+  if ne pmAdvance b ib c k ic 61
+    ret 5
+  end
+  fixtureKey 2 peer pk
+  ok = pmSign c k peer
+  if ne pmAdvance b ib c k ic 0
+    ret 6
+  end
+  fixtureKey 3 peer pk
+  if pmActive c ic pk
+    ret 7
+  end
+  if not acceptance c ic
+    ret 8
+  end
+  if ne pmAdvance c ic b n ia 74
+    ret 9
+  end
+  mutateLast c k
+  if ne pmAdvance b ib c k ic 61
+    ret 10
+  end
+  mutateLast c k
+  if ne pmAdvance b ib c k ic 0
+    ret 11
+  end
+  if ne pmEnroll c k pk 0 0
+    ret 12
+  end
+  if or ne get ic 0 3 ne get ic 4 2
+    ret 13
+  end
+  if or ne get ic 2 1 ne get ic 6 1
+    ret 14
+  end
+  say manifestPass
+  ret 0
+end
+
+fn mutateLast buf edit uchar 65536 n ulong to void
+  p = sub n 1
+  v = get buf p
+  put buf p xor v 1
+end

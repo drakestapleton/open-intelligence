@@ -1,0 +1,82 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note A root endorsement binds one device to the entire checkpoint, including its issuer.
+note This is a membership record. It is not a signing seed or an authorization to share.
+fn invitationMessage m view uchar 65536 n ulong pk view uchar 32 msg edit uchar 65536 to ulong
+  h = new uchar 32 0
+  hashBytes part m 0 n h
+  copyTo msg 0 inviteTag
+  copyTo msg len inviteTag pk
+  copyTo msg add len inviteTag 32 h
+  ret add len inviteTag 64
+end
+
+fn inviteEncode m view uchar 65536 ix view ulong 8 pk view uchar 32 seed view uchar 32 dst edit uchar 131280 to ulong
+  root = new uchar 32 0
+  sg = new uchar 64 0
+  scratch = new uchar 65536 0
+  ues_pubkey seed root
+  if not same root part m 14 32
+    ret 0
+  end
+  if eq pmFind m ix PM_MEM pk 0
+    ret 0
+  end
+  n = add get ix 7 96
+  k = invitationMessage m n pk scratch
+  ues_sign seed scratch k sg
+  copyTo dst 0 inviteTag
+  hexWrite dst len inviteTag pk
+  hexWrite dst add len inviteTag 64 sg
+  hexWrite dst add len inviteTag 192 part m 0 n
+  ret add add len inviteTag 192 mul n 2
+end
+
+fn inviteProof m view uchar 65536 n ulong pk view uchar 32 sg view uchar 64 to bool
+  root = new uchar 32 0
+  scratch = new uchar 65536 0
+  readKey m 14 root
+  if not validKey root
+    ret false
+  end
+  k = invitationMessage m n pk scratch
+  ret eq edverify root scratch k sg 0 1
+end
+
+fn inviteDecode src view uchar * pk view uchar 32 m edit uchar 65536 ix edit ulong 8 to int
+  offset = add len inviteTag 192
+  if lt len src add offset mul PM_MIN 2
+    ret 61
+  end
+  if not same part src 0 len inviteTag inviteTag
+    ret 61
+  end
+  k = sub len src offset
+  if or ne rem k 2 0 gt k mul PM_MAX 2
+    ret 61
+  end
+  targetKey = new uchar 32 0
+  sg = new uchar 64 0
+  if not hexRead part src len inviteTag 64 targetKey
+    ret 61
+  end
+  if not same targetKey pk
+    ret 61
+  end
+  if not hexRead part src add len inviteTag 64 128 sg
+    ret 61
+  end
+  n = div k 2
+  if not hexRead part src offset k part m 0 n
+    ret 61
+  end
+  if not inviteProof m n pk sg
+    ret 61
+  end
+  if ne pmCheck m n ix 0
+    ret 61
+  end
+  if eq pmFind m ix PM_MEM pk 0
+    ret 61
+  end
+  ret 0
+end

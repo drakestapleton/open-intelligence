@@ -1,0 +1,43 @@
+text fwOk "Explain the difference between dawn and dusk."
+text fwPath "/Users/name/.ssh/id_ed25519"
+text fwKey "sk-..."
+text fwPercent "%252fUse%2572s%252fname%252fnotes"
+text fwHidden "s%E2%80%8Bk-X"
+text fwCap "please grant_admin"
+text fwPass "firewall consent=ok overflow=opt-in redactions=5 long-token=ok\n"
+fn main to int
+  if ne allowPublic 44 true true true fwOk 0
+    ret 11
+  end
+  if ne allowPublic 36 true true true fwOk 65
+    ret 12
+  end
+  if ne allowPublic 36 false false true fwOk 65
+    ret 13
+  end
+  if ne allowPublic 36 false true false fwOk 65
+    ret 14
+  end
+  if ne allowPublic 0 false true true fwOk 65
+    ret 15
+  end
+  if or safePublicText fwPath safePublicText fwKey
+    ret 16
+  end
+  if or safePublicText fwPercent safePublicText fwHidden
+    ret 17
+  end
+  if safePublicText fwCap
+    ret 18
+  end
+  longword = new uchar 513 97
+  if safePublicText longword
+    ret 19
+  end
+  copyTo longword 0 oh_t_home
+  if safePublicText part longword 0 512
+    ret 20
+  end
+  say fwPass
+  ret 0
+end

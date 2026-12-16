@@ -1,0 +1,13 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text cmdHelp "--help"
+fn main to int
+  if eq argcnt 1
+    say helpCli
+    ret 0
+  end
+  if optIs 1 cmdHelp
+    say helpCli
+    ret 0
+  end
+  ret report poolCli
+end

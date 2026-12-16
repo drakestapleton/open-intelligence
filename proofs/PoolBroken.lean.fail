@@ -1,0 +1,4 @@
+import Std
+def broken (custom overflow opt consent clean : Bool) : Bool :=
+  opt && consent && (!custom || overflow || clean)
+example : broken true false true true true = false := by decide

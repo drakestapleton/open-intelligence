@@ -1,0 +1,41 @@
+note RFC 8032 section 7.1 TEST 1, public verification vector only.
+text vpk "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+text vsig "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+text abc "abc"
+text hdabc "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+text vpass "RFC8032 verify=1 flipped=0 identity=0 sha256=ok\n"
+fn main to int
+  pk = new uchar 32 0
+  sg = new uchar 64 0
+  m = new uchar 65536 0
+  dig = new uchar 32 0
+  if not hexRead vpk pk
+    ret 10
+  end
+  if not hexRead vsig sg
+    ret 11
+  end
+  if not validKey pk
+    ret 12
+  end
+  if ne edverify pk m 0 sg 0 1
+    ret 13
+  end
+  put sg 13 xor get sg 13 1
+  if ne edverify pk m 0 sg 0 0
+    ret 14
+  end
+  put dig 0 1
+  if validKey dig
+    ret 15
+  end
+  hashBytes abc dig
+  if not hexRead hdabc pk
+    ret 16
+  end
+  if not same pk dig
+    ret 17
+  end
+  say vpass
+  ret 0
+end
