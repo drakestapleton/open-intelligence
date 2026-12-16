@@ -53,4 +53,6 @@ Read the [protocol and limitations](docs/PROTOCOL-OMPL01-OMPP01.md) before using
 
 Set `EV` to the directory containing the pinned native Evidentia store and version 2 kernel to include [proof replay](docs/PIPELINE.md#proof-scope). Set `HISTORICAL_EV` to the archived Arm Linux kernel executable to replay the original M1 data too. These abstract results complement the executable controls.
 
+Read the [pool checks](docs/evidence/m1/RECEIPT.md) and [four-worker comparison](docs/evidence/m2/RECEIPT.md) for the tested inputs and hardware limits.
+
 See [contributors](CONTRIBUTORS.md), [license](LICENSE), and [notice](NOTICE).

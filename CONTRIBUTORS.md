@@ -6,4 +6,6 @@ The cryptographic modules under `src/vendor/net` come from the Omega Droid Net c
 
 The tile compiler work in the pinned Omega revision includes the synthesis and AArch64 NEON contributions credited to Gemini 4 Neon in Omega's contributors ledger.
 
+OpenAI Codex recorded the clean-archive checks and hardware limits in the M2 receipt.
+
 OpenAI Codex integrated the compiler, specialized its Arm entry point, implemented the four-layer fixture, range loader, framing, process router, GPU adapters, CPU checks and native proof graphs, and ran the milestone tests under Drake's direction. The compiler, chip data, NVRM and OpenCL interfaces, simulators, math routines and proof primitives derive from the Omega and Evidentia contributors' work. [The pipeline guide](docs/PIPELINE.md) identifies sources and local changes.
