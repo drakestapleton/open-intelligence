@@ -1,0 +1,69 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note The capture holds a 12-position exchange in either direction, plus retries.
+fn capHas data view uchar * pattern view uchar * to bool
+  if gt len pattern len data
+    ret false
+  end
+  for i ulong add 1 sub len data len pattern bound 65537
+    if eq get data i get pattern 0
+      if same part data i len pattern pattern
+        ret true
+      end
+    end
+  end
+  ret false
+end
+fn capInspect data view uchar * expected ulong to bool
+  ticket = new uchar 16 0
+  seen = new uchar 24 0
+  n = ulong 0
+  start = ulong 0
+  opens = ulong 0
+  hellos = ulong 0
+  for i ulong 512
+    if eq start len data
+      break
+    end
+    if gt add start 2 len data
+      ret false
+    end
+    size = leRead data start 2
+    start = add start 2
+    if or lt size 72 gt add start size len data
+      ret false
+    end
+    if eq i 0
+      copyTo ticket 0 part data add start 16 16
+    end
+    role = ulong get data add start 5
+    payload = obPayload part data start size ticket role
+    if eq payload 0
+      ret false
+    end
+    if eq payload 160
+      hellos = or hellos shl ulong 1 role
+    end
+    seq = leRead data add start 40 4
+    if and eq seq 0 lt payload 160
+      opens = or opens shl ulong 1 role
+    end
+    if and ne payload expected or eq payload 236 eq payload 428
+      ret false
+    end
+    if eq payload expected
+      if or eq seq 0 gt seq 12
+        ret false
+      end
+      p = add mul sub seq 1 2 role
+      if eq get seen p 0
+        put seen p 1
+        n = add n 1
+      end
+    end
+    start = add start size
+  end
+  if or ne start len data or ne opens 3 ne hellos 3
+    ret false
+  end
+  ret eq n 24
+end

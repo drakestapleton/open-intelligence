@@ -32,7 +32,7 @@ fn mfCheck n ulong to void
 end
 
 fn mfBindings n ulong f ulong size ulong to void
-  for i ulong sub n f bound 4194304
+  for i ulong sub n f bound 8388608
     off = sub sub n 1 i
     put nlData add off 32 get nlData off
   end
@@ -131,7 +131,7 @@ fn main to int
   mfEmit add f size
   mfBindings n f size
   sent = ulong 0
-  while lt sent add n 32 bound 4194304
+  while lt sent add n 32 bound 8388608
     k = write 1 nlData sent sub add n 32 sent
     nlNeed gt k 0
     sent = add sent ulong k

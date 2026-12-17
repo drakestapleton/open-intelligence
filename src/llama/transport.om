@@ -1,0 +1,142 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Shared OMBG01 and OMZ1 entry points for one non-local layer interval.
+note OMZ1 holds a single ephemeral circuit. Never mix it with a direct route.
+text stOnionCmd "--onion"
+text stHelpRoute "  Single remote span via broker: use the broker as DEST and append --via BROKER_KEY to mesh. Worker suffix: --via BROKER_KEY BROKER_EP\n  For ZeroIP use the first hop as DEST. Mesh suffix: --onion FIRST_CARD SECOND_CARD WORKER_CARD\n  Worker suffix: --onion FIRST_EP FIRST_CARD SECOND_CARD CLIENT_CARD (reverse order of hops)\n"
+global stAccess ulong 2
+
+fn stAccessReset to void
+  put stAccess 0 0
+  put stAccess 1 0
+end
+
+fn stAccessOption first ulong n ulong to ulong
+  if and eq n 7 optIs add first 5 obVia
+    put stAccess 0 1
+    put stAccess 1 add first 6
+    ret 5
+  end
+  if and eq n 9 optIs add first 5 stOnionCmd
+    put stAccess 0 2
+    put stAccess 1 add first 6
+    ret 5
+  end
+  ret n
+end
+
+fn stCircuit chan edit uchar 448 name view uchar * ep ulong index ulong to int
+  if not netPeer ep
+    ret 64
+  end
+  leWrite chan NC_DEST 8 ep
+  if not nzIdentity chan
+    ret 61
+  end
+  if not nzRouteFrom chan name index
+    ret 65
+  end
+  ret 0
+end
+
+fn stViaHello chan edit uchar 448 dest ulong to int
+  key = new uchar 32 0
+  if not optKey get stAccess 1 key
+    ret 64
+  end
+  rc = nrRendezvous chan dest key
+  if ne rc 0
+    ret rc
+  end
+  ret ncClientHello chan
+end
+
+fn stRemoteOpen chan edit uchar 448 cfg view uchar 128 name view uchar * to int
+  if eq get stAccess 0 0
+    ret wcOpen chan cfg name
+  end
+  sid = new uchar 16 0
+  peer = new uchar 32 0
+  if not entropy sid
+    ret 73
+  end
+  copyTo peer 0 part cfg WC_PEER 32
+  dest = leRead cfg WC_DEST 8
+  if eq get stAccess 0 2
+    put chan NC_ROUTE NZ_ROUTE
+  end
+  rc = ncInit chan name peer false leRead cfg WC_BIND 8
+  if ne rc 0
+    ret rc
+  end
+  put chan 246 1
+  if eq get stAccess 0 2
+    rc = stCircuit chan name dest get stAccess 1
+    if ne rc 0
+      ret rc
+    end
+    rc = nzDial chan
+  else
+    rc = stViaHello chan dest
+  end
+  if ne rc 0
+    ret rc
+  end
+  if not ncCurrent chan name
+    ret 65
+  end
+  rc = ncOpen chan sid
+  if and eq rc 0 eq get stAccess 0 2
+    ok = sendAllBytes 2 nzBound
+  end
+  ret rc
+end
+
+fn stBind chan edit uchar 448 name view uchar * peer view uchar 32 ep ulong to int
+  key = new uchar 32 0
+  n = nrServerArgc
+  if eq n 10
+    if not netPeer netOption 9
+      ret 64
+    end
+    leWrite chan NC_DEST 8 netOption 9
+  end
+  if eq n 14
+    if not optIs 9 stOnionCmd
+      ret 64
+    end
+    put chan NC_ROUTE NZ_ROUTE
+  end
+  if and ne n 9 and ne n 10 and ne n 12 ne n 14
+    ret 64
+  end
+  rc = ncInit chan name peer true ep
+  if ne rc 0
+    ret rc
+  end
+  put chan 246 1
+  if eq n 12
+    if or not optIs 9 obVia not optKey 10 key
+      ret 64
+    end
+    ok = sendAllBytes 2 ncSent
+    ret obJoin chan key netOption 11 1
+  end
+  if eq n 14
+    ret stCircuit chan name netOption 10 11
+  end
+  ret 0
+end
+
+fn stHello chan edit uchar 448 name view uchar * pair edit uchar 177 to int
+  if ne get chan NC_ROUTE NZ_ROUTE
+    ret ncServeHello chan name pair 60000
+  end
+  if not nzReach chan leRead chan NC_DEST 8
+    ret 75
+  end
+  r = nzServeHello chan name pair
+  if eq r 0
+    ok = sendAllBytes 2 nzBound
+  end
+  ret r
+end

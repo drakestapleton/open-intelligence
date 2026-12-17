@@ -1,0 +1,102 @@
+; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+; Primitive families and eliminators from specs/native/induction.evp
+; at the Evidentia revision pinned in omc.lock. Empty initial environment.
+recursive Nat 0 0 2 Type
+ctor Nat.zero 0 Nat
+ctor Nat.succ 1 (forall n Nat Nat)
+rec Nat.rec@u
+  (forall motive (forall n Nat Sort@u)
+    (forall base (motive Nat.zero)
+      (forall step (forall n Nat (forall ih (motive n) (motive (Nat.succ n))))
+        (forall n Nat (motive n)))))
+
+inductive Eq@u_1 2 1 1
+  (forall A Sort@u_1 (forall a A (forall b A Prop)))
+ctor Eq.refl@u_1 0
+  (forall A Sort@u_1 (forall a A (Eq@u_1 A a a)))
+recK Eq.rec@u,u_1
+  (forall A Sort@u_1 (forall a A
+    (forall motive (forall b A (forall h (Eq@u_1 A a b) Sort@u))
+      (forall base (motive a (Eq.refl@u_1 A a))
+        (forall b A (forall h (Eq@u_1 A a b) (motive b h)))))))
+
+; A state includes all KV histories, token position and logits. Each
+; transformer is a pure partial execution on the admitted domain.
+theorem Story.after
+  (forall S Type (forall f (forall a S S)
+    (forall x S (forall y S (forall h (Eq@1 S x y)
+      (Eq@1 S (f x) (f y)))))))
+  by intro S intro f intro x intro y intro h exact
+    (Eq.rec@0,1 S x
+      (fun b S (fun p (Eq@1 S x b) (Eq@1 S (f x) (f b))))
+      (Eq.refl@1 S (f x)) y h)
+
+theorem Story.chain
+  (forall S Type (forall x S (forall y S (forall z S
+    (forall h (Eq@1 S x y) (forall k (Eq@1 S y z) (Eq@1 S x z)))))))
+  by intro S intro x intro y intro z intro h intro k exact
+    (Eq.rec@0,1 S y (fun b S (fun p (Eq@1 S y b) (Eq@1 S x b))) h z k)
+
+; A peer is substituted for the middle layer only, between the same
+; prefix and suffix. The peer correspondence is a hypothesis, not an axiom.
+theorem Story.five
+  (forall S Type (forall a (forall u S S) (forall b (forall u S S)
+    (forall c (forall u S S) (forall d (forall u S S) (forall e (forall u S S)
+      (forall peer (forall u S S)
+        (forall matches (forall u S (Eq@1 S (peer u) (c u)))
+          (forall x S (Eq@1 S (e (d (peer (b (a x))))) (e (d (c (b (a x)))))))))))))))
+  by intro S intro a intro b intro c intro d intro e intro peer intro matches intro x exact
+    (Story.after S (fun v S (e (d v))) (peer (b (a x))) (c (b (a x))) (matches (b (a x))))
+
+def Story.steps
+  (forall S Type (forall f (forall u S S) (forall x S (forall n Nat S))))
+  (fun S Type (fun f (forall u S S) (fun x S (fun n Nat
+    (Nat.rec@1 (fun k Nat S) x (fun k Nat (fun v S (f v))) n)))))
+
+; The induction covers any finite prefix. Applying it to the executable
+; still needs equal initial state, equal input sequence and the step check.
+theorem Story.every
+  (forall S Type (forall f (forall u S S) (forall g (forall u S S)
+    (forall sameStep (forall u S (Eq@1 S (f u) (g u)))
+      (forall x S (forall n Nat
+        (Eq@1 S (Story.steps S f x n) (Story.steps S g x n))))))))
+  by intro S intro f intro g intro sameStep intro x intro n exact
+    (Nat.rec@0
+      (fun k Nat (Eq@1 S (Story.steps S f x k) (Story.steps S g x k)))
+      (Eq.refl@1 S x)
+      (fun k Nat (fun ih (Eq@1 S (Story.steps S f x k) (Story.steps S g x k))
+        (Story.chain S (f (Story.steps S f x k)) (f (Story.steps S g x k))
+          (g (Story.steps S g x k))
+          (Story.after S f (Story.steps S f x k) (Story.steps S g x k) ih)
+          (sameStep (Story.steps S g x k)))))
+      n)
+
+; Slot zero follows reset. Only the authenticated, in-order, successful
+; branch commits one successor. Duplicate requests use the last ciphertext.
+inductive Signal 0 0 2 Type
+ctor Signal.no 0 Signal
+ctor Signal.yes 0 Signal
+rec Signal.rec@u
+  (forall P (forall b Signal Sort@u) (forall no (P Signal.no)
+    (forall yes (P Signal.yes) (forall b Signal (P b)))))
+
+def Story.tick (forall n Nat (forall fresh Signal (forall accepted Signal Nat)))
+  (fun n Nat (fun fresh Signal (fun accepted Signal
+    (Signal.rec@1 (fun x Signal Nat) n
+      (Signal.rec@1 (fun x Signal Nat) n (Nat.succ n) accepted) fresh))))
+
+theorem Story.duplicate
+  (forall n Nat (forall ok Signal (Eq@1 Nat (Story.tick n Signal.no ok) n)))
+  by intro n intro ok rfl
+theorem Story.rejected
+  (forall n Nat (Eq@1 Nat (Story.tick n Signal.yes Signal.no) n))
+  by intro n rfl
+theorem Story.commit
+  (forall n Nat (Eq@1 Nat (Story.tick n Signal.yes Signal.yes) (Nat.succ n)))
+  by intro n rfl
+theorem Story.retry
+  (forall n Nat
+    (Eq@1 Nat
+      (Story.tick (Story.tick n Signal.yes Signal.yes) Signal.yes Signal.yes)
+      (Nat.succ n)))
+  by intro n rfl

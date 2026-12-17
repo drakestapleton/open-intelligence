@@ -1,0 +1,291 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Studio has one request at a time. Only the operator can select a kit.
+note No URL, key, HTTP field or prompt is ever used as a local file path.
+text swEnable "--stories"
+text swModels "{\"object\":\"list\",\"data\":[{\"id\":\"stories260k\",\"object\":\"model\",\"created\":0,\"owned_by\":\"local\"},{\"id\":\"oi-tiny-1\",\"object\":\"model\",\"created\":0,\"owned_by\":\"local\"}]}\n"
+text swHere "local/0-1 local/2 local/3-4"
+text swThere "local/0-1 peer/2 local/3-4"
+text swChunk ",\"object\":\"chat.completion.chunk\",\"model\":\"stories260k\",\"choices\":["
+text swObject ",\"object\":\"chat.completion\",\"model\":\"stories260k\",\"choices\":["
+text swStop "{\"index\":0,\"delta\":{},\"logprobs\":null,\"finish_reason\":\"stop\"}]}\n\n"
+text swFinish "\"},\"logprobs\":null,\"finish_reason\":\"stop\"}"
+text swUsage "],\"usage\":{\"prompt_tokens\":"
+text swNew ",\"completion_tokens\":"
+text swInterrupted "data: {\"error\":{\"message\":\"Story generation interrupted\",\"type\":\"server_error\",\"code\":\"interrupted\"}}\n\n"
+text swQuote "\\\""
+text swBackslash "\\\\"
+text swLF "\\n"
+text swTab "\\t"
+text swHTMLQuote "&quot;"
+text swAmp "&amp;"
+text swOpen "&lt;"
+text swClose "&gt;"
+text swBadKit "Check the model directory. Studio needs the tokenizer, head and layers 0, 1, 3 and 4. Add layer 2 for local use.\n"
+text swNeedPeer "Layer 2 is on another computer. Select its worker in Pools or add the layer to the model folder."
+text swReload "Check the model files, including their SHA-256 checksums, before trying again."
+text swTooLong "Shorten the opening or choose fewer tokens. This model has room for 512 positions."
+text swNoPeer "The layer 2 worker did not finish. Start a fresh worker and try again."
+global swModel ulong 2
+global swOutput ulong 8
+const SW_MODE ulong 0
+const SW_FD ulong 1
+const SW_ID ulong 2
+const SW_SENT ulong 3
+const SW_BYTES ulong 4
+const SW_USAGE ulong 5
+const SW_CHIP ulong 6
+const SW_ENGINE ulong 7
+
+fn swEnabled to bool
+  ret ne get swModel 0 0
+end
+
+fn swKit index ulong to int
+  dir = new uchar 4096 0
+  buf = new uchar ST_ROOM 0
+  n = argread index dir 0 len dir
+  if or le n 0 gt n 4000
+    ret 64
+  end
+  put swModel 1 0
+  for i ulong 7
+    rc = stRead part dir 0 ulong n i part buf 0 stBytes i
+    if and eq i 2 eq rc 66
+      put swModel 1 1
+      continue
+    end
+    if ne rc 0
+      ok = sendAllBytes 2 swBadKit
+      ret rc
+    end
+  end
+  put swModel 0 index
+  ret 0
+end
+
+note The text has already passed the UTF-8 policy. JSON requires escapes
+note for each permitted control, plus quote and backslash. HTML is text only.
+fn swEsc fd int ch uchar html bool to void
+  if html
+    if eq ch 34
+      whWrite fd swHTMLQuote
+    end
+    if eq ch 38
+      whWrite fd swAmp
+    end
+    if eq ch 60
+      whWrite fd swOpen
+    end
+    if eq ch 62
+      whWrite fd swClose
+    end
+  else
+    if eq ch 10
+      whWrite fd swLF
+    end
+    if eq ch 9
+      whWrite fd swTab
+    end
+    if eq ch 34
+      whWrite fd swQuote
+    end
+    if eq ch 92
+      whWrite fd swBackslash
+    end
+  end
+end
+
+fn swText fd int b view uchar * html bool to void
+  start = ulong 0
+  for i ulong len b bound 4096
+    ch = get b i
+    special = or lt ch 32 or eq ch 34 eq ch 92
+    if html
+      special = or eq ch 34 or eq ch 38 or eq ch 60 eq ch 62
+    end
+    if special
+      whWrite fd part b start sub i start
+      swEsc fd ch html
+      start = add i 1
+    end
+  end
+  whWrite fd part b start sub len b start
+end
+
+fn swPrefix fd int to void
+  if eq get swOutput SW_MODE 1
+    whWrite fd wiData
+  end
+  whWrite fd wiId
+  whNum fd get swOutput SW_ID
+  whWrite fd wiCreated
+  whNum fd div get swOutput SW_ID 1000000000
+  if eq get swOutput SW_MODE 1
+    whWrite fd swChunk
+  else
+    whWrite fd swObject
+  end
+end
+
+fn swHeaders fd int to void
+  put swOutput SW_SENT 1
+  mode = get swOutput SW_MODE
+  if eq mode 2
+    whBegin fd whOk whHtml
+  else
+    if eq mode 1
+      whBegin fd whOk whSse
+    else
+      whBegin fd whOk whData
+    end
+  end
+  whWrite fd wiLocalHeader
+  whNum fd get tileInfo 0
+  whBreak fd
+  if ne get stLive 2 0
+    whWrite fd wiPeerHeader
+    whNum fd get swOutput SW_CHIP
+    whBreak fd
+    whWrite fd wiPath
+    whLine fd swThere
+  else
+    whWrite fd wiPath
+    whLine fd swHere
+  end
+  whBreak fd
+  if eq mode 1
+    swPrefix fd
+    whWrite fd wiRole
+  end
+end
+
+note Group consecutive byte tokens if the next UTF-8 scalar is incomplete.
+note Output before the first successful step remains an ordinary HTTP error.
+fn swDelta output view uchar 4096 to bool
+  if ne get swOutput SW_MODE 1
+    ret true
+  end
+  pos = get swOutput SW_BYTES
+  endPos = get stResult ST_LENGTH
+  if eq pos endPos
+    ret true
+  end
+  if not jcUtf8 part output pos sub endPos pos
+    ret true
+  end
+  fd = int get swOutput SW_FD
+  if eq get swOutput SW_SENT 0
+    swHeaders fd
+  end
+  swPrefix fd
+  whWrite fd wiBegin
+  swText fd part output pos sub endPos pos false
+  whWrite fd wiEnd
+  put swOutput SW_BYTES endPos
+  ret eq get whStop 0 0
+end
+
+fn swCounts fd int to void
+  n = get stResult ST_GENERATED
+  p = get stResult ST_PREFIX
+  whWrite fd swUsage
+  whNum fd p
+  whWrite fd swNew
+  whNum fd n
+  whWrite fd wiTotal
+  whNum fd add p n
+  whWrite fd wiClosed
+end
+
+fn swComplete fd int output view uchar 4096 to void
+  if eq get swOutput SW_SENT 0
+    swHeaders fd
+  end
+  swPrefix fd
+  if eq get swOutput SW_MODE 1
+    if eq get stResult ST_STOPPED 0
+      whWrite fd wiStop
+    else
+      whWrite fd swStop
+    end
+    if eq get swOutput SW_USAGE 1
+      swPrefix fd
+      swCounts fd
+      whWrite fd lf
+    end
+    whWrite fd wiSentinel
+    ret
+  end
+  whWrite fd wiMessage
+  swText fd part output 0 get stResult ST_LENGTH false
+  if eq get stResult ST_STOPPED 0
+    whWrite fd wiFinish
+  else
+    whWrite fd swFinish
+  end
+  swCounts fd
+end
+
+fn swRequest cfg view uchar 128 prompt view uchar * output edit uchar 4096 to int
+  dir = new uchar 4096 0
+  n = argread get swModel 0 dir 0 len dir
+  if or le n 0 gt n 4000
+    ret 64
+  end
+  stBegin ST_TILED
+  stPlanReset false
+  if eq leRead cfg WC_DEST 8 0
+    ret stRequest part dir 0 ulong n part lf 0 0 prompt output
+  end
+  if or eq get cfg 0 0 gt get cfg 0 40
+    ret 65
+  end
+  if not stPlace 2 3 cfg
+    ret 65
+  end
+  ret stRequest part dir 0 ulong n part cfg 1 ulong get cfg 0 prompt output
+end
+
+fn swChat fd int cfg view uchar 128 j view ulong 8 p view uchar 512 grant view uchar * to int
+  if not swEnabled
+    ret 64
+  end
+  n = get j 4
+  if or eq n 0 gt n 512
+    ret 64
+  end
+  if not wcAllowed part p 0 n
+    ret 65
+  end
+  timestamp = realns
+  if le timestamp 0
+    ret 69
+  end
+  for i ulong 8
+    put swOutput i 0
+  end
+  put swOutput SW_ID ulong timestamp
+  put swOutput SW_MODE get j 2
+  put swOutput SW_USAGE get j 7
+  put swOutput SW_FD ulong fd
+  stOptions get j 1 false
+  outbuf = new uchar 4096 0
+  rc = swRequest cfg part p 0 n outbuf
+  if eq rc 0
+    if eq get j 2 2
+      swHeaders fd
+      swResultPage fd cfg grant part p 0 n outbuf
+    else
+      swComplete fd outbuf
+    end
+  else
+    if ne get swOutput SW_SENT 0
+      whWrite fd swInterrupted
+      rc = 0
+    end
+  end
+  ntWipe outbuf
+  put swOutput SW_MODE 0
+  put swOutput SW_FD 0
+  ret rc
+end

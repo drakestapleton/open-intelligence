@@ -107,7 +107,10 @@ fn nrEnded chan view uchar 448 seq ulong packet view uchar * to bool
 end
 
 note Handle OPEN and data retransmissions without touching KV or nonces.
-fn nrReceive chan view uchar 448 pair view uchar 177 last view uchar 236 packet edit uchar 236 seq ulong to int
+fn nrReceive chan view uchar 448 pair view uchar 177 last view uchar * packet edit uchar * seq ulong to int
+  if or ne len last len packet and ne len packet 236 ne len packet 428
+    ret 61
+  end
   n = ncRecv chan packet 12
   if eq n 88
     if same part packet 0 88 part pair 0 88
@@ -121,7 +124,7 @@ fn nrReceive chan view uchar 448 pair view uchar 177 last view uchar 236 packet 
     end
     ret 1
   end
-  if ne n 236
+  if ne n long len packet
     ret 1
   end
   if gt seq 1
@@ -216,27 +219,39 @@ fn nrServe chan edit uchar 448 name view uchar * to int
   ret nrWorker chan name pair weights
 end
 
-fn nrCall chan edit uchar 448 h view uchar 100 x edit f32 16 seq ulong to int
-  req = new uchar 196 0
-  reply = new uchar 196 0
-  tx = new uchar 236 0
-  rx = new uchar 236 0
-  if ne ppPack req h x 196
+fn nrExchangeFrame chan edit uchar 448 req view uchar * reply edit uchar * seq ulong to int
+  tx = new uchar 428 0
+  rx = new uchar 428 0
+  if or ne len reply len req and ne len req 196 ne len req 388
     ret 61
   end
-  if ne ntSeal part chan NC_CLIENT 44 seq 4 req tx 236
+  n = add len req 40
+  if ne ntSeal part chan NC_CLIENT 44 seq 4 req tx n
     ret 61
   end
   leWrite chan NC_SEQ 8 add seq 1
-  rc = ncExchange chan tx rx 480
+  rc = ncExchange chan part tx 0 n part rx 0 n 480
   if ne rc 0
     ret rc
   end
-  rc = ntOpen part chan NC_SERVER 44 seq 4 rx reply
+  rc = ntOpen part chan NC_SERVER 44 seq 4 part rx 0 n reply
   if ne rc 0
-    if eq ntOpen part chan NC_SERVER 44 seq 5 rx reply 0
+    if eq ntOpen part chan NC_SERVER 44 seq 5 part rx 0 n reply 0
       ret 76
     end
+    ret rc
+  end
+  ret 0
+end
+
+fn nrCall chan edit uchar 448 h view uchar 100 x edit f32 16 seq ulong to int
+  req = new uchar 196 0
+  reply = new uchar 196 0
+  if ne ppPack req h x 196
+    ret 61
+  end
+  rc = nrExchangeFrame chan req reply seq
+  if ne rc 0
     ret rc
   end
   if ne ppUnpack reply h x 0

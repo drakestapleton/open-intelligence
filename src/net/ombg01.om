@@ -108,7 +108,7 @@ fn obTunnel body view uchar * side ulong to bool
   if and eq side 0 eq len body 40
     ret true
   end
-  ret eq len body 236
+  ret or eq len body 236 eq len body 428
 end
 
 fn obWrap b edit uchar 1440 body view uchar * side ulong ticket view uchar * to ulong

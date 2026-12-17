@@ -1,0 +1,168 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SentencePiece-style byte-pair merges for the pinned tok512 vocabulary.
+note The vocab stays with the requester. A server never parses text or token IDs.
+global stTokPos ulong 512
+global stTokLen ulong 512
+global stTokScore f32 512
+text stSpace " "
+
+fn stVocab b view uchar * to bool
+  if ne len b ST_TOK
+    ret false
+  end
+  if not stValid ST_TOKENIZER b
+    ret false
+  end
+  if ne leRead b 0 4 7
+    ret false
+  end
+  p = ulong 4
+  for id ulong ST_VOCAB
+    if gt add p 8 len b
+      ret false
+    end
+    score = fpGet b p
+    n = leRead b add p 4 4
+    p = add p 8
+    if or not fpFinite score or eq n 0 or gt n 7 gt add p n len b
+      ret false
+    end
+    put stTokPos id p
+    put stTokLen id n
+    put stTokScore id score
+    p = add p n
+  end
+  ret eq p len b
+end
+
+fn stLookup b view uchar * textBytes view uchar * to ulong
+  note Skip control symbols and byte escapes. A literal escape in the prompt
+  note consists of text, never a way to inject a control token.
+  for j ulong 253
+    id = add j 259
+    if ne len textBytes get stTokLen id
+      continue
+    end
+    if same textBytes part b get stTokPos id len textBytes
+      ret id
+    end
+  end
+  ret ST_VOCAB
+end
+
+fn stPair b view uchar * left ulong right ulong to ulong
+  pair = new uchar 7 0
+  if or lt left 259 lt right 259
+    ret ST_VOCAB
+  end
+  a = get stTokLen left
+  c = get stTokLen right
+  if gt add a c 7
+    ret ST_VOCAB
+  end
+  copyTo pair 0 part b get stTokPos left a
+  copyTo pair a part b get stTokPos right c
+  ret stLookup b part pair 0 add a c
+end
+
+note Cache all adjacent candidates. Each selected merge changes at most
+note two others. On equal scores take the earliest pair.
+fn stMerge b view uchar * ids edit ulong 514 count ulong to ulong
+  cand = new ulong 514 0
+  for i ulong sub count 1 bound 513
+    put cand i stPair b get ids i get ids add i 1
+  end
+  while gt count 1 bound 514
+    best = ST_VOCAB
+    pos = ulong 0
+    high = 0.0f32
+    for j ulong sub count 1 bound 513
+      chosen = get cand j
+      if lt chosen ST_VOCAB
+        score = get stTokScore chosen
+        if or eq best ST_VOCAB gt score high
+          best = chosen
+          pos = j
+          high = score
+        end
+      end
+    end
+    if eq best ST_VOCAB
+      break
+    end
+    put ids pos best
+    count = sub count 1
+    nextPos = add pos 1
+    for k ulong sub count nextPos bound 513
+      toIndex = add nextPos k
+      put ids toIndex get ids add toIndex 1
+      put cand toIndex get cand add toIndex 1
+    end
+    if gt pos 0
+      put cand sub pos 1 stPair b get ids sub pos 1 best
+    end
+    if lt nextPos count
+      put cand pos stPair b best get ids nextPos
+    end
+  end
+  ret count
+end
+
+fn stEncode b view uchar * prompt view uchar * ids edit ulong 514 to ulong
+  if or ne len b ST_TOK gt len prompt 512
+    ret 0
+  end
+  if not jcUtf8 prompt
+    ret 0
+  end
+  put ids 0 1
+  if eq len prompt 0
+    ret 1
+  end
+  space = stLookup b stSpace
+  if eq space ST_VOCAB
+    ret 0
+  end
+  put ids 1 space
+  count = ulong 2
+  p = ulong 0
+  while lt p len prompt bound 512
+    n = ulong 1
+    while lt add p n len prompt bound 4
+      if ne and get prompt add p n 192 128
+        break
+      end
+      n = add n 1
+    end
+    id = stLookup b part prompt p n
+    if eq id ST_VOCAB
+      for i ulong n bound 4
+        put ids count add 3 ulong get prompt add p i
+        count = add count 1
+      end
+    else
+      put ids count id
+      count = add count 1
+    end
+    p = add p n
+  end
+  ret stMerge b ids count
+end
+
+fn stDecode b view uchar * previous ulong id ulong dst edit uchar 8 to ulong
+  if or lt id 3 ge id ST_VOCAB
+    ret 0
+  end
+  if lt id 259
+    put dst 0 uchar sub id 3
+    ret 1
+  end
+  p = get stTokPos id
+  n = get stTokLen id
+  if and eq previous 1 eq get b p 32
+    p = add p 1
+    n = sub n 1
+  end
+  copyTo dst 0 part b p n
+  ret n
+end

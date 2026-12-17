@@ -100,7 +100,11 @@ fn ucMap fd int remote bool id ulong mode ulong to void
   else
     ucLeg fd ucLayer2 t 0
   end
-  ucLeg fd ucLayer3 t 0
+  if swEnabled
+    ucLeg fd swLayer34 t 0
+  else
+    ucLeg fd ucLayer3 t 0
+  end
   whWrite fd ucRailEnd
   if present
     whWrite fd snControl
@@ -129,14 +133,22 @@ fn ucChoice fd int n ulong count ulong to void
   whWrite fd uaOptionEnd
 end
 
-fn ucComposer fd int key view uchar 128 cfg view uchar 128 count ulong to void
+fn ucComposer fd int key view uchar 128 cfg view uchar 128 count ulong initial bool to void
   digest = new uchar 32 0
   wpPlacementHash cfg digest
   uaBound fd wpChat key cfg 0
   whWrite fd ucPlacement
   whHex fd digest
   whWrite fd uaEnd
-  whWrite fd ucInput
+  if swEnabled
+    if initial
+      whWrite fd swOpening
+    else
+      whWrite fd swInput
+    end
+  else
+    whWrite fd ucInput
+  end
   ucChoice fd 4 count
   ucChoice fd 12 count
   ucChoice fd 32 count
@@ -144,7 +156,11 @@ fn ucComposer fd int key view uchar 128 cfg view uchar 128 count ulong to void
   if not or or eq count 4 eq count 12 or eq count 32 eq count 64
     ucChoice fd count count
   end
-  whWrite fd ucSend
+  if swEnabled
+    whWrite fd swSend
+  else
+    whWrite fd ucSend
+  end
   if ne leRead cfg WC_DEST 8 0
     whWrite fd ucPolicy
     whHex fd part cfg WC_PEER 8
@@ -186,10 +202,24 @@ end
 fn ucShow fd int key view uchar 128 cfg view uchar 128 to void
   remote = ne leRead cfg WC_DEST 8 0
   whWrite fd ucStartHero
-  whWrite fd ucLead
-  ucComposer fd key cfg 12
-  if not remote
-    whWrite fd ucSolo
+  if swEnabled
+    whWrite fd swLead
+    if and not remote ne get swModel 1 0
+      whWrite fd swNeed
+      uaBound fd uaPools key cfg 0
+      uaAction fd uaButtonP swChoose
+    else
+      ucComposer fd key cfg 32 true
+      if not remote
+        whWrite fd swSolo
+      end
+    end
+  else
+    whWrite fd ucLead
+    ucComposer fd key cfg 12 false
+    if not remote
+      whWrite fd ucSolo
+    end
   end
   whWrite fd uaEndBox
   ucMap fd remote 8 0
@@ -216,7 +246,7 @@ fn ucFinish fd int s view ulong 16 to void
 end
 
 fn ucAfter fd int key view uchar 128 cfg view uchar 128 count ulong to void
-  ucComposer fd key cfg count
+  ucComposer fd key cfg count false
   whWrite fd uaEndBox
   whWrite fd uaEndBox
   uaFoot fd key 0

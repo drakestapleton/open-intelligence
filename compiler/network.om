@@ -215,7 +215,7 @@ fn main to int
     nlArm mac
   end
   sent = ulong 0
-  while lt sent n bound 4194304
+  while lt sent n bound 8388608
     k = write 1 nlData sent sub n sent
     nlNeed gt k 0
     sent = add sent ulong k

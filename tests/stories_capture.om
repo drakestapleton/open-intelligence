@@ -1,0 +1,104 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Observe a real job from the broker's perspective, without session keys.
+text storyOpening "Once upon a time"
+text storyCapture "Observed 24 protected stage records. No clear prompt, OMPP01, boundary vector, input IDs or logits in this capture.\n"
+fn capBoundary b edit uchar * x view f32 64 broken bool to bool
+  v = new uchar 256 0
+  for i ulong 64
+    fpPut v mul i 4 get x i
+  end
+  if broken
+    copyTo b 72 v
+  end
+  ret not capHas b v
+end
+
+fn capStoryStep b edit uchar * pos ulong token ulong broken bool to ulong
+  x = new f32 64 0.0f32
+  scores = new f32 512 0.0f32
+  raw = new uchar 2048 0
+  if not stEmbed token x
+    ret 0
+  end
+  if ne stRun 0 2 pos x 0
+    ret 0
+  end
+  if not capBoundary b x broken
+    ret 0
+  end
+  if ne stRun 2 3 pos x 0
+    ret 0
+  end
+  if not capBoundary b x false
+    ret 0
+  end
+  if ne stRun 3 5 pos x 0
+    ret 0
+  end
+  if not stLogits x scores
+    ret 0
+  end
+  for j ulong 512
+    fpPut raw mul j 4 get scores j
+  end
+  if capHas b raw
+    ret 0
+  end
+  ret stPick scores
+end
+
+fn capStory dir view uchar * b edit uchar * to int
+  tok = new uchar ST_TOK 0
+  ids = new ulong 514 0
+  used = new uchar 48 0
+  if not capInspect b 428
+    ret 61
+  end
+  if or capHas b ppMagic capHas b storyOpening
+    ret 61
+  end
+  if not tileInit 7
+    ret 69
+  end
+  stBegin ST_TILED
+  stPlanReset false
+  if ne stPrepare dir 0
+    ret 69
+  end
+  if ne stRead dir ST_TOKENIZER tok 0
+    ret 69
+  end
+  if not stVocab tok
+    ret 69
+  end
+  if ne stEncode tok storyOpening ids 5
+    ret 69
+  end
+  token = ulong 1
+  for i ulong 12
+    if lt i 5
+      token = get ids i
+    end
+    leWrite used mul i 4 4 token
+    token = capStoryStep b i token and eq i 0 gt argcnt 2
+    if lt token 3
+      ret 61
+    end
+  end
+  if capHas b used
+    ret 61
+  end
+  say storyCapture
+  ret 0
+end
+
+fn main to int
+  data = new uchar 65536 0
+  dir = new uchar 4096 0
+  n = readToEnd 0 data
+  k = argread 1 dir 0 len dir
+  if or le n 0 le k 0
+    ret 61
+  end
+  ret capStory part dir 0 ulong k part data 0 ulong n
+end

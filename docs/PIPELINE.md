@@ -2,9 +2,11 @@
 
 A stage owns a contiguous range of decoder layers. The owner keeps the token embedding and output head. Each worker returns the updated hidden state for one position and retains its own attention keys and values. A stage can own the complete range. The test model is small enough to compare the complete output from four independent processes with a single process on a laptop.
 
+The examples below use the synthetic four-layer model. See [Split a story](STORIES.md) for the five-layer trained decoder, the 64-element activation contract and its multi-worker replay.
+
 ## Run the comparison
 
-Run `scripts/gate_all.sh` on Apple Silicon or Arm Linux, or `scripts/gate_all.sh x86linux` on Arm Linux with QEMU. The local IPC part of the gate is [tests/pipeline.sh](../tests/pipeline.sh). This is also a compact example of how to connect the worker processes. The executables, checksums and assembled programs go under `build/<target>/`. The gate runs the installed compiler and refuses a different hash. It uses GNU timeout and the strict Omega inspector. Install SPIRV-Tools to run the external validator.
+With the [offline model inputs](../README.md#reproduce-the-checks) ready, run `scripts/gate_all.sh` on Apple Silicon or Arm Linux, or `scripts/gate_all.sh x86linux` on Arm Linux with QEMU. The local IPC part of the gate is [tests/pipeline.sh](../tests/pipeline.sh). This is also a compact example of how to connect the worker processes. The executables, checksums and assembled programs go under `build/<target>/`. The gate runs the installed compiler and refuses a different hash. It uses GNU timeout and the strict Omega inspector. Install SPIRV-Tools to run the external validator.
 
 After building, select the corresponding executable, for example on a Mac.
 

@@ -5,6 +5,7 @@ src/vendor/net/ed_sign.om
 src/vendor/humanity/firewall.om
 src/core/hex.om
 src/core/bytes.om
+src/core/utf8.om
 src/core/privacy_fw.om
 src/core/pool_manifest.om
 src/core/invite.om

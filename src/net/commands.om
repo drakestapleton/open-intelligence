@@ -28,6 +28,10 @@ fn nrIntroduced chan edit uchar 448 dest ulong to int
   if not optKey sub ulong argcnt 2 key
     ret 64
   end
+  ret nrRendezvous chan dest key
+end
+
+fn nrRendezvous chan edit uchar 448 dest ulong key view uchar 32 to int
   rc = obJoin chan key dest 0
   if ne rc 0
     ret rc

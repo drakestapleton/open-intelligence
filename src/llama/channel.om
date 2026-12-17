@@ -1,0 +1,247 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note One trained-model dialect. The authenticated payload commits to the
+note exact checkpoint and tokenizer and to a specific ordered tiling.
+text stDialect "OI-Llama2-stories260K-Q8KV4-RoPE8-E2M1x6-RNE-ordered-v1/"
+text stWorkLog "trained projection tiles="
+text stBoundLog "tiles dispatched to compiled program="
+text stStubLog "trained worker profile="
+text stModeLog "trained worker execution mode="
+global stWatch ulong 5
+global stPeerName uchar 40
+
+fn stWorkReport to void
+  nrLog stWorkLog get stWork 1
+  nrLog stBoundLog get stWork 2
+end
+
+fn stContract h edit uchar 100 chan view uchar 448 lo ulong hi ulong pos ulong to bool
+  sid = new uchar 16 0
+  digest = new uchar 32 0
+  model = new uchar 256 0
+  if or ge pos ST_CONTEXT gt hi ST_LAYERS
+    ret false
+  end
+  if or ne ST_PAIRS 3 ne get stWork 0 ST_TILED
+    ret false
+  end
+  p = stAppend model 0 stDialect
+  p = stAppend model p stOrigSHA
+  p = stAppend model p stVocabSHA
+  hashBytes part model 0 p digest
+  copyTo sid 0 part chan NC_ID 16
+  if not ppHeader h sid digest lo hi ST_WIDTH
+    ret false
+  end
+  leWrite h 22 4 pos
+  ret true
+end
+
+fn stCall chan edit uchar 448 lo ulong hi ulong pos ulong x edit f32 64 to int
+  h = new uchar 100 0
+  req = new uchar 388 0
+  reply = new uchar 388 0
+  seq = leRead chan NC_SEQ 8
+  if ne seq add pos 1
+    ret 77
+  end
+  if not stContract h chan lo hi pos
+    ret 61
+  end
+  copyTo h 68 part chan NC_CERT 32
+  if ne ppPack req h x 388
+    ret 61
+  end
+  rc = nrExchangeFrame chan req reply seq
+  if ne rc 0
+    ret rc
+  end
+  if ne ppUnpack reply h x 0
+    ret 79
+  end
+  ret 0
+end
+
+note Worker-only guard. Check before and after each request and poll
+note again at tile boundaries for slow backends. No raw signal is sent.
+fn stWatchBegin name view uchar * seq ulong to void
+  put stWatch 0 len name
+  put stWatch 1 seq
+  put stWatch 2 add nrNow 6000000
+  put stWatch 3 0
+  for i ulong len name bound 40
+    put stPeerName i get name i
+  end
+end
+
+fn stInterrupt to bool
+  n = get stWatch 0
+  if eq n 0
+    ret false
+  end
+  if lt nrNow get stWatch 2
+    ret false
+  end
+  name = new uchar 40 0
+  for i ulong n bound 40
+    put name i get stPeerName i
+  end
+  why = igCheck part name 0 n get stWatch 1
+  put stWatch 3 why
+  put stWatch 2 add nrNow 6000000
+  ret ne why 0
+end
+
+fn stStep chan view uchar 448 msg view uchar 428 response edit uchar 388 seq ulong span view ulong 2 to int
+  h = new uchar 100 0
+  req = new uchar 388 0
+  x = new f32 64 0.0f32
+  rc = ntOpen part chan NC_CLIENT 44 seq 4 msg req
+  if ne rc 0
+    ret rc
+  end
+  if not stContract h chan get span 0 get span 1 sub seq 1
+    ret 61
+  end
+  rc = ppUnpack req h x
+  if ne rc 0
+    ret rc
+  end
+  rc = stRun get span 0 get span 1 sub seq 1 x
+  if ne rc 0
+    ret rc
+  end
+  if ne ppPack response h x 388
+    ret 61
+  end
+  ret 0
+end
+
+fn stServeOne chan view uchar 448 name view uchar * msg view uchar 428 result edit uchar 428 seq ulong span view ulong 2 to int
+  response = new uchar 388 0
+  stWatchBegin name seq
+  rc = stStep chan msg response seq span
+  put stWatch 0 0
+  if not ncCurrent chan name
+    ret 65
+  end
+  why = get stWatch 3
+  if eq why 0
+    why = igCheck name seq
+  end
+  if ne why 0
+    ret igNotify chan seq why 428
+  end
+  if ne rc 0
+    ret rc
+  end
+  igOutput name response
+  if ne ntSeal part chan NC_SERVER 44 seq 4 response result 428
+    ret 61
+  end
+  if not ncCurrent chan name
+    ret 65
+  end
+  if not ncSend chan result
+    ret 75
+  end
+  ret 0
+end
+
+fn stServeLoop chan view uchar 448 name view uchar * pair view uchar 177 span view ulong 2 to int
+  msg = new uchar 428 0
+  last = new uchar 428 0
+  result = new uchar 428 0
+  put igState 0 igRoleOf name chan
+  put igState 3 0
+  seq = ulong 1
+  timeoutAt = add netNow 10000
+  for i ulong 65536
+    if ge netNow timeoutAt
+      ret 75
+    end
+    if not ncCurrent chan name
+      ret 65
+    end
+    rc = nrReceive chan pair last msg seq
+    if not ncCurrent chan name
+      ret 65
+    end
+    why = igCheck name seq
+    if ne why 0
+      ret igNotify chan seq why 428
+    end
+    if eq rc 2
+      nrLog nrBye sub seq 1
+      ret 0
+    end
+    if eq rc 3
+      ok = ncSend chan part pair 88 89
+    end
+    if eq rc 4
+      ok = ncSend chan result
+    end
+    if ne rc 0
+      continue
+    end
+    if gt seq ST_CONTEXT
+      ret 77
+    end
+    rc = stServeOne chan name msg result seq span
+    if ne rc 0
+      ret rc
+    end
+    copyTo last 0 msg
+    seq = add seq 1
+    timeoutAt = add netNow 10000
+  end
+  ret 75
+end
+
+fn stServe chan edit uchar 448 name view uchar * span view ulong 2 to int
+  pair = new uchar 177 0
+  igWarm
+  nrLog nrReady get tileInfo 0
+  rc = stHello chan name pair
+  if ne rc 0
+    ret rc
+  end
+  rc = stServeLoop chan name pair span
+  stClearSequence
+  stWorkReport
+  ret rc
+end
+
+fn stListen dir view uchar * name view uchar * to int
+  chan = new uchar 448 0
+  peer = new uchar 32 0
+  span = new ulong 2 0
+  if or eq len name 0 gt len name 40
+    ret 64
+  end
+  put span 0 optNum 4 4
+  put span 1 optNum 5 5
+  ep = netOption 8
+  if or not netPeer ep not optKey 7 peer
+    ret 64
+  end
+  if not tileLocal
+    ret 69
+  end
+  stBegin ST_TILED
+  rc = stLoadRange dir get span 0 get span 1
+  if ne rc 0
+    ret rc
+  end
+  rc = stBind chan name peer ep
+  if eq rc 0
+    rc = nrProgram chan name
+  end
+  if eq rc 0
+    rc = stServe chan name span
+  end
+  if ne get chan 246 0
+    ncEnd chan
+  end
+  nzWipe
+  ret programEnd rc
+end

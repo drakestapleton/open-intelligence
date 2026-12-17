@@ -1,0 +1,91 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Compare all 48 positions including supplied prefix with the external oracle.
+fn testStory tok view uchar * ids view ulong 514 count ulong to int
+  x = new f32 64 0.0f32
+  scores = new f32 512 0.0f32
+  piece = new uchar 8 0
+  token = ulong 1
+  if ne stRun 0 5 1 x 65
+    ret 62
+  end
+  if or stReady 0 6 0 or stReady 4 2 0 stReady 0 5 512
+    ret 62
+  end
+  if stEmbed 512 x
+    ret 62
+  end
+  put x 1 bitcast f32 uint 0x7fc00000
+  if ne stRun 0 5 0 x 61
+    ret 62
+  end
+  for pos ulong 48
+    if not stEmbed token x
+      ret 63
+    end
+    if ne stRun 0 5 pos x 0
+      ret 67
+    end
+    if ne stRun 0 5 pos x 65
+      ret 68
+    end
+    if not stLogits x scores
+      ret 69
+    end
+    nextId = stPick scores
+    if lt add pos 1 count
+      nextId = get ids add pos 1
+    end
+    if lt nextId 3
+      break
+    end
+    n = stDecode tok token nextId piece
+    say part piece 0 n
+    token = nextId
+  end
+  say lf
+  ret 0
+end
+
+fn testStoryLoad name view uchar * mode ulong to int
+  tok = new uchar ST_TOK 0
+  prompt = new uchar 514 0
+  ids = new ulong 514 0
+  stBegin mode
+  if ne stRead name ST_TOKENIZER tok 0
+    ret 66
+  end
+  if not stVocab tok
+    ret 61
+  end
+  size = readToEnd 0 prompt
+  if or lt size 0 gt size 512
+    ret 64
+  end
+  count = stEncode tok part prompt 0 ulong size ids
+  if or eq count 0 gt count 48
+    ret 64
+  end
+  if ne stLoadHead name 0
+    ret 61
+  end
+  if ne stLoadRange name 0 5 0
+    ret 61
+  end
+  ret testStory tok ids count
+end
+
+fn main to int
+  dir = new uchar 4096 0
+  n = argread 1 dir 0 len dir
+  if or le n 0 gt n 4000
+    ret 64
+  end
+  mode = optNum 2 1
+  if gt mode 1
+    ret 64
+  end
+  if not tileLocal
+    ret 61
+  end
+  ret testStoryLoad part dir 0 ulong n mode
+end

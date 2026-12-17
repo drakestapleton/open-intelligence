@@ -1,24 +1,39 @@
 # Omega, the language of *Open Intelligence.*
 
-Open Intelligence lets you choose which computers can work together on a model. A family can make a private pool, invite a laptop, and take it out of the pool when it changes hands. Each device keeps its own signing key. There is no account server.
+Give one layer of a language model to a computer you trust. Your computer runs the other layers, keeps the tokenizer and writes the next word. Start with one computer, then invite a second into your private pool. No account is required.
+
+[**Download for Apple Silicon**](https://github.com/drakestapleton/open-intelligence/releases/download/v0.1.0-alpha/open-intelligence-a64macos.tar.gz) · [Arm Linux](https://github.com/drakestapleton/open-intelligence/releases/download/v0.1.0-alpha/open-intelligence-a64linux.tar.gz) · [Spark Grace](https://github.com/drakestapleton/open-intelligence/releases/download/v0.1.0-alpha/open-intelligence-a64linux-grace.tar.gz) · [x86 Linux](https://github.com/drakestapleton/open-intelligence/releases/download/v0.1.0-alpha/open-intelligence-x86linux.tar.gz) · [Checksums](https://github.com/drakestapleton/open-intelligence/releases/download/v0.1.0-alpha/SHA256SUMS.txt)
 
 ## Open Studio
 
-From a private checkout on Apple Silicon or Arm Linux with the pinned compiler, `omega-inspector` and GNU `timeout` available, run
+Extract the archive into a private folder. Open a terminal in that folder and run
 
 ```sh
-OUT_DIR=build/host scripts/build.sh && build/host/open-intelligence studio
+./open-intelligence studio --stories model
 ```
 
-Open [Studio](http://127.0.0.1:18180/) and paste the session key from the first line of terminal output. Enter `Hello` in **Run**. The four-layer test model returns token IDs. Each one appears after Studio checks every output score against a separate reference run. Use **Pools** to invite another computer to run layer 2.
+Open [Studio](http://127.0.0.1:18180/), enter the session key from your terminal and click **Write**. The opening is “Once upon a time”. A five-layer [Llama 2 story model](https://huggingface.co/karpathy/tinyllamas) writes the next few lines. The [first run](docs/FIRST-RUN.md) works offline. Keep your terminal output and the folder private once you start creating profiles.
 
-For persistent profiles, move the executable to a private directory before creating a pool. The [Studio guide](docs/STUDIO.md) covers the menu bar, worker setup, sharing rules and local Chat Completions API.
+This is an **experimental alpha**. Stories260K is a tiny completion model trained on children's stories. Expect repetition and mistakes. The [model guide](docs/STORIES.md) shows how to give a worker only its assigned weights, prove a replay match and check an interrupted run. The [Studio guide](docs/STUDIO.md) covers the menu bar, sharing controls and local Chat Completions API. Mac binaries are ad hoc signed. Linux standard builds are static.
 
-On Linux, set `OMC` to the AArch64 compiler from the `omega-mv` commit in [omc.lock](omc.lock). On macOS, set `OMC_MAC` if it is outside `~/.local/bin`. The build checks the compiler SHA-256 before compiling. To build for x86 Linux, run `scripts/build.sh x86linux` on Arm Linux.
+For development, the [Arc kit](https://github.com/drakestapleton/open-intelligence/releases/download/v0.1.0-alpha/open-intelligence-x86linux-arc.tar.gz) includes the static x86 executable and a separate OpenCL build. The [GB10 kit](https://github.com/drakestapleton/open-intelligence/releases/download/v0.1.0-alpha/open-intelligence-a64linux-gb10.tar.gz) includes the Grace build and an experimental driver build. The [device test](docs/STORIES.md#device-test) describes the hardware requirements. We exercised the split on Apple Silicon and Spark Grace CPUs. Physical Intel and AMD runs are `NOT_RUN`. Spark GB10 is `BLOCKED_HARDWARE` on the current host configuration.
+
+## Build from source
+
+On Apple Silicon or Arm Linux with the pinned compiler, `omega-inspector` and GNU `timeout`, run
+
+```sh
+OUT_DIR=build/host scripts/build.sh
+build/host/open-intelligence studio
+```
+
+Without a model directory, Studio uses the built-in four-layer test model. Type `Hello` in **Run** to see a sequence of token IDs. Use **Pools** to invite another computer to run layer 2.
+
+On Linux, set `OMC` to the AArch64 compiler from the `omega-mv` commit in [omc.lock](omc.lock). Set `OMC_MAC` on macOS if the compiler is outside `~/.local/bin`. The build checks the compiler SHA-256 before compiling. For x86 Linux run `scripts/build.sh x86linux` on Arm Linux.
 
 ## See the tile compiler at work
 
-Omega's [tile compiler](https://interplane.io/drakestapleton/omega-mv) chooses a schedule for each chip and emits code with a 96-byte resource certificate. The four-layer test model runs seven tiled projections per layer. Arm builds execute the generated NEON kernel. You can also inspect the actual GPU programs and run them through CPU simulators.
+Omega's [tile compiler](https://interplane.io/drakestapleton/omega-mv) chooses a schedule for each chip and emits code with a 96-byte resource certificate. All seven learned projections per layer of Stories260K use that compiler's tile operation by default. The four-layer test model uses the same operation. Arm builds execute the generated NEON kernel. You can also inspect the actual GPU programs and run them through CPU simulators.
 
 ```sh
 build/host/open-intelligence tile local info
@@ -78,14 +93,16 @@ Signed membership, invitations, co-administration, revocation, prompt screening 
 
 Private pools start with public overflow disabled. The `public-check` command only previews what the local filter would release. A positive result requires pool policy, a local opt-in, per-request consent, and a clean prompt. Treat prompts and intermediate activations as sensitive on any participating device.
 
+Public jobs remain disabled. The local starter and private credit tests use the built-in model. Stories260K uses unmetered private pools only.
+
 Read the [protocol and limitations](docs/PROTOCOL-OMPL01-OMPP01.md) before using real data. This is experimental software. Use disposable identities for evaluation.
 
 ## Reproduce the checks
 
-`scripts/gate_all.sh` runs the native tests. On Arm Linux, `scripts/gate_all.sh x86linux` also needs `qemu-x86_64`. The build produces an executable, the assembled seeded Omega unit, and checksums in the target directory under `build/`. The scripts assemble, sign, and exercise that program. All product behavior lives in Omega.
+Start by running `scripts/fetch-model.sh source build/stories260K` once, or set `OI_STORIES_SOURCE` to an offline copy of the two original files in [model.lock](model.lock). `scripts/gate_all.sh` runs the native tests. On Arm Linux, `scripts/gate_all.sh x86linux` also needs `qemu-x86_64`. The build produces an executable, the assembled seeded Omega unit, and checksums in the target directory under `build/`. The scripts assemble, sign, and exercise that program. All product behavior lives in Omega.
 
 Set `EV` to the directory containing the pinned native Evidentia store and version 2 kernel to include [proof replay](docs/PIPELINE.md#proof-scope). Set `HISTORICAL_EV` to the archived Arm Linux kernel executable to replay the original M1 data too. These abstract results complement the executable controls.
 
-Read the [pool checks](docs/evidence/m1/RECEIPT.md), [four-worker comparison](docs/evidence/m2/RECEIPT.md), [two-machine results](docs/evidence/m3/RECEIPT.md) and [contribution checks](docs/evidence/m4/RECEIPT.md) for the tested inputs and hardware limits.
+Read the [pool checks](docs/evidence/m1/RECEIPT.md), [four-worker comparison](docs/evidence/m2/RECEIPT.md), [two-machine results](docs/evidence/m3/RECEIPT.md), [contribution checks](docs/evidence/m4/RECEIPT.md) and [Studio results](docs/evidence/m5/RECEIPT.md) for the tested inputs and hardware limits. See [all model checks and package assembly](docs/STORIES.md#reproduction) to reproduce the final release.
 
 See [contributors](CONTRIBUTORS.md), [license](LICENSE), and [notice](NOTICE).

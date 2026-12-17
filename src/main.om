@@ -4,6 +4,9 @@ fn main to int
   if eq argcnt 1
     say helpCli
     say tinyHelp
+    say stHelpKit
+    say stHelpRun
+    say stHelpRoute
     say nrHelp
     say nzHelp
     say sealHelp
@@ -16,6 +19,9 @@ fn main to int
   if optIs 1 cmdHelp
     say helpCli
     say tinyHelp
+    say stHelpKit
+    say stHelpRun
+    say stHelpRoute
     say nrHelp
     say nzHelp
     say sealHelp
@@ -24,6 +30,9 @@ fn main to int
     say igHelp
     say wsHelp
     ret 0
+  end
+  if optIs 1 stCmd
+    ret stReport stCLI
   end
   if optIs 1 waStudio
     ret report wsRun

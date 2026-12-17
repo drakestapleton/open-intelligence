@@ -1,0 +1,296 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Single-sequence Llama 2 decoder. Absolute positions and layer ownership
+note stay local. Each worker has four 8-wide KV heads for eight query heads.
+global stKey f32 81920
+global stValue f32 81920
+global stSharedWeights f32 32832
+global stHasHead ulong 1
+
+fn stClearSequence to void
+  for i ulong 81920
+    put stKey i 0.0f32
+    put stValue i 0.0f32
+  end
+  for j ulong ST_LAYERS
+    put stSteps j 0
+  end
+end
+
+fn stBegin mode ulong to void
+  stReset mode
+  stClearSequence
+  put stHasHead 0 0
+end
+
+fn stLoadHead dir view uchar * to int
+  buf = new uchar ST_ROOM 0
+  put stHasHead 0 0
+  rc = stRead dir ST_SHARED part buf 0 stBytes ST_SHARED
+  if ne rc 0
+    ret rc
+  end
+  for i ulong 32832
+    x = fpGet buf add ST_HEADER mul 4 i
+    if not fpFinite x
+      ret 61
+    end
+    put stSharedWeights i x
+  end
+  put stHasHead 0 1
+  ret 0
+end
+
+fn stLoadRange dir view uchar * lo ulong hi ulong to int
+  if or ge lo hi gt hi ST_LAYERS
+    ret 64
+  end
+  for i ulong sub hi lo bound 5
+    rc = stLoadLayer dir add lo i
+    if ne rc 0
+      ret rc
+    end
+  end
+  ret 0
+end
+
+fn stEmbed token ulong x edit f32 64 to bool
+  if or ge token ST_VOCAB eq get stHasHead 0 0
+    ret false
+  end
+  for i ulong ST_WIDTH
+    put x i get stSharedWeights add mul token ST_WIDTH i
+  end
+  ret true
+end
+
+fn stInvRms x view f32 64 to f32
+  sum = 0.0f32
+  for i ulong ST_WIDTH
+    sum = add sum mul get x i get x i
+  end
+  ret div 1.0f32 fsqrt add div sum 64.0f32 0.00001f32
+end
+
+fn stNorm layer ulong g ulong x view f32 64 y edit f32 64 to void
+  base = stRawBase layer g
+  inv = stInvRms x
+  for i ulong ST_WIDTH
+    put y i mul get stWeights add base i mul inv get x i
+  end
+end
+
+fn stLogits x view f32 64 scores edit f32 512 to bool
+  if eq get stHasHead 0 0
+    ret false
+  end
+  y = new f32 64 0.0f32
+  inv = stInvRms x
+  for i ulong ST_WIDTH
+    put y i mul get stSharedWeights add 32768 i mul inv get x i
+  end
+  for t ulong ST_VOCAB
+    base = mul t ST_WIDTH
+    sum = 0.0f32
+    for j ulong ST_WIDTH
+      sum = add sum mul get stSharedWeights add base j get y j
+    end
+    if not fpFinite sum
+      ret false
+    end
+    put scores t sum
+  end
+  ret true
+end
+
+fn stPick scores view f32 512 to ulong
+  best = ulong 0
+  for i ulong ST_VOCAB
+    if gt get scores i get scores best
+      best = i
+    end
+  end
+  ret best
+end
+
+fn stRotate x edit f32 * k ulong c f32 s f32 to void
+  for h ulong shr len x 3 bound 8
+    i = add mul h 8 mul k 2
+    a = get x i
+    b = get x add i 1
+    put x i sub mul a c mul b s
+    put x add i 1 add mul a s mul b c
+  end
+end
+
+note In each 8-wide head, adjacent pairs rotate at inverse periods
+note 1, 1/10, 1/100 and 1/1000. Round the frequency and angle to binary32.
+fn stRope pos ulong q edit f32 64 keys edit f32 32 to void
+  divisor = 1.0f32
+  for k ulong 4
+    angle = f64 mul f32 pos div 1.0f32 divisor
+    c = f32 pt_cos angle
+    s = f32 pt_sin angle
+    stRotate q k c s
+    stRotate keys k c s
+    divisor = mul divisor 10.0f32
+  end
+end
+
+fn stCache layer ulong pos ulong keys view f32 32 values view f32 32 to void
+  p = mul add mul layer ST_CONTEXT pos ST_KV
+  for i ulong ST_KV
+    put stKey add p i get keys i
+    put stValue add p i get values i
+  end
+end
+
+fn stScore p ulong offset ulong q view f32 64 to f32
+  sum = 0.0f32
+  for j ulong 8
+    sum = add sum mul get q add offset j get stKey add p j
+  end
+  ret div sum fsqrt 8.0f32
+end
+
+fn stSoftmax n ulong s edit f32 512 to void
+  peak = get s 0
+  for i ulong n bound 512
+    peak = fmax peak get s i
+  end
+  total = 0.0f32
+  for j ulong n bound 512
+    a = qdExp sub get s j peak
+    put s j a
+    total = add total a
+  end
+  for k ulong n bound 512
+    put s k div get s k total
+  end
+end
+
+fn stBlend base ulong offset ulong n ulong s view f32 512 y edit f32 64 to void
+  for j ulong 8
+    sum = 0.0f32
+    for i ulong n bound 512
+      p = add add base mul i ST_KV j
+      sum = add sum mul get s i get stValue p
+    end
+    put y add offset j sum
+  end
+end
+
+fn stAttend layer ulong pos ulong q view f32 64 y edit f32 64 to void
+  s = new f32 512 0.0f32
+  n = add pos 1
+  for h ulong ST_HEADS
+    base = add mul mul layer ST_CONTEXT ST_KV mul shr h 1 8
+    offset = mul h 8
+    for t ulong n bound 512
+      put s t stScore add base mul t ST_KV offset q
+    end
+    stSoftmax n s
+    stBlend base offset n s y
+  end
+end
+
+fn stResidual x edit f32 64 update view f32 64 to bool
+  for i ulong ST_WIDTH
+    z = add get x i get update i
+    if not fpFinite z
+      ret false
+    end
+    put x i z
+  end
+  ret true
+end
+
+fn stAttention layer ulong pos ulong x edit f32 64 to bool
+  norm = new f32 64 0.0f32
+  q = new f32 64 0.0f32
+  keys = new f32 32 0.0f32
+  values = new f32 32 0.0f32
+  mixed = new f32 64 0.0f32
+  update = new f32 64 0.0f32
+  stNorm layer 1 x norm
+  if not stProject layer 2 norm q
+    ret false
+  end
+  if not stProject layer 3 norm keys
+    ret false
+  end
+  if not stProject layer 4 norm values
+    ret false
+  end
+  stRope pos q keys
+  stCache layer pos keys values
+  stAttend layer pos q mixed
+  if not stProject layer 5 mixed update
+    ret false
+  end
+  ret stResidual x update
+end
+
+fn stFFN layer ulong x edit f32 64 to bool
+  norm = new f32 64 0.0f32
+  gate = new f32 172 0.0f32
+  up = new f32 172 0.0f32
+  down = new f32 64 0.0f32
+  stNorm layer 6 x norm
+  if not stProject layer 7 norm gate
+    ret false
+  end
+  if not stProject layer 9 norm up
+    ret false
+  end
+  for i ulong ST_FF
+    put up i mul qdSilu get gate i get up i
+  end
+  if not stProject layer 8 up down
+    ret false
+  end
+  ret stResidual x down
+end
+
+fn stReady lo ulong hi ulong pos ulong to bool
+  if or ge lo hi or gt hi ST_LAYERS ge pos ST_CONTEXT
+    ret false
+  end
+  for i ulong sub hi lo bound 5
+    layer = add lo i
+    if or eq get stActive layer 0 ne get stSteps layer pos
+      ret false
+    end
+  end
+  ret true
+end
+
+fn stFinite x view f32 64 to bool
+  for i ulong ST_WIDTH
+    if not fpFinite get x i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn stRun lo ulong hi ulong pos ulong x edit f32 64 to int
+  if not stReady lo hi pos
+    ret 65
+  end
+  if not stFinite x
+    ret 61
+  end
+  for i ulong sub hi lo bound 5
+    layer = add lo i
+    if not stAttention layer pos x
+      put stActive layer 0
+      ret 61
+    end
+    if not stFFN layer x
+      put stActive layer 0
+      ret 61
+    end
+    put stSteps layer add pos 1
+  end
+  ret 0
+end

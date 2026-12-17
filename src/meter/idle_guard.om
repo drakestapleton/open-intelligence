@@ -234,17 +234,24 @@ end
 
 note One encrypted pause, on the next unused sequence only. Neither the
 note underlying signal nor the state of the local machine crosses the wire.
-fn igYield chan view uchar 448 seq ulong why ulong to int
-  frame = new uchar 236 0
-  pad = new uchar 196 0
-  tinyReset
-  if ne ntSeal part chan NC_SERVER 44 seq 5 pad frame 236
+fn igNotify chan view uchar 448 seq ulong why ulong n ulong to int
+  frame = new uchar 428 0
+  pad = new uchar 388 0
+  if and ne n 236 ne n 428
     ret 61
   end
-  ok = ncSend chan frame
+  if ne ntSeal part chan NC_SERVER 44 seq 5 part pad 0 sub n 40 frame n
+    ret 61
+  end
+  ok = ncSend chan part frame 0 n
   elapsed = sub nrNow get igState 2
   nrLog igLog why
   nrLog igHandoff sub seq 1
   nrLog igDelay elapsed
   ret 76
+end
+
+fn igYield chan view uchar 448 seq ulong why ulong to int
+  tinyReset
+  ret igNotify chan seq why 236
 end

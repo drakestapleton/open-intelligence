@@ -1,0 +1,181 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text stRunCmd "run"
+text stScoresCmd "--scores"
+text stAuditCmd "--audit"
+text stFloatCmd "--fp32"
+text stHelpRun "  stories run DIRECTORY COUNT [--scores] [--fp32 | --reference | --simulate CHIP | --device CHIP PLATFORM INDEX]\n  stories worker DIRECTORY LO HI PROFILE CLIENT_KEY BIND [CLIENT_IP:PORT] [--simulate CHIP | --device CHIP PLATFORM INDEX]\n  stories mesh DIRECTORY COUNT PROFILE [--scores] [--audit] LO HI WORKER_KEY DEST BIND [...]\n  Read a UTF-8 prompt on stdin. Send IP:PORT for DEST and BIND. HI is exclusive.\n"
+text stPromptError "Invalid command, prompt or token count. Use up to 512 UTF-8 bytes and 512 positions including the prompt.\n"
+text stFailed "Model data or protected stage validation failed.\n"
+text stMissing "Missing model part or unreadable path. Check stories verify DIRECTORY PART.\n"
+text stBadStage "Stage contract, position or replay mismatch. No further results accepted.\n"
+text stNoExec "This build or device cannot execute the selected tile program.\n"
+text stDenied "Prompt, pool grant or epoch refused.\n"
+text stTimeout "No authenticated reply from the selected stage.\n"
+text stPaused "Contributor paused.\n"
+text stPositions "positions processed="
+text stOutputTokens "new text tokens="
+text stLocalMode "requester profile="
+
+fn stReport code int to int
+  if eq code 0
+    ret 0
+  end
+  if eq code 64
+    ok = sendAllBytes 2 stPromptError
+    ok = sendAllBytes 2 stHelpKit
+    ok = sendAllBytes 2 stHelpRun
+    ok = sendAllBytes 2 stHelpRoute
+    ret code
+  end
+  if eq code 66
+    ok = sendAllBytes 2 stMissing
+    ret code
+  end
+  if eq code 65
+    ok = sendAllBytes 2 stDenied
+    ret code
+  end
+  if eq code 69
+    ok = sendAllBytes 2 stNoExec
+    ret code
+  end
+  if eq code 75
+    ok = sendAllBytes 2 stTimeout
+    ret code
+  end
+  if eq code 76
+    ok = sendAllBytes 2 stPaused
+    ret code
+  end
+  if or eq code 77 eq code 79
+    ok = sendAllBytes 2 stBadStage
+    ret code
+  end
+  ok = sendAllBytes 2 stFailed
+  ret code
+end
+
+fn stProgram first ulong to int
+  if eq first ulong argcnt
+    ret 0
+  end
+  if eq add first 1 ulong argcnt
+    if optIs first stFloatCmd
+      stBegin ST_FLOAT
+      ret 0
+    end
+    if optIs first cmdReference
+      if not tileInit 7
+        ret 61
+      end
+      ret 0
+    end
+  end
+  if and eq add first 2 ulong argcnt optIs first cmdSim
+    if not programSim tileTarget add first 1
+      ret 64
+    end
+    ret 0
+  end
+  if and eq add first 4 ulong argcnt optIs first cmdDevice
+    ret programDevice tileTarget add first 1 optNum add first 2 63 optNum add first 3 63
+  end
+  ret 64
+end
+
+fn stPrompt dir view uchar * name view uchar * binary bool to int
+  prompt = new uchar 512 0
+  output = new uchar 4096 0
+  count = optNum 4 ST_CONTEXT
+  if or eq count 0 gt count ST_CONTEXT
+    ret 64
+  end
+  n = readToEnd 0 prompt
+  if or lt n 0 gt n 512
+    ret 64
+  end
+  stOptions count binary
+  rc = stRequest dir name part prompt 0 ulong n output
+  ntWipe prompt
+  if ne rc 0
+    ntWipe output
+    ret rc
+  end
+  if not binary
+    say part output 0 get stResult ST_LENGTH
+    say lf
+  end
+  ntWipe output
+  nrLog stLocalMode get tileInfo 0
+  nrLog stPositions get stResult ST_POSITIONS
+  nrLog stOutputTokens get stResult ST_GENERATED
+  nrLog nrFirstTime get stResult ST_FIRST_NS
+  nrLog nrTotalTime get stResult ST_ELAPSED_NS
+  stWorkReport
+  if ne len name 0
+    nrLog stReplays get stAudit 1
+    nrLog stCopies get stAudit 2
+  end
+  ret 0
+end
+
+fn stWithPool dir view uchar * to int
+  buf = new uchar 41 0
+  if optIs 2 nrServeCmd
+    n = argread 6 buf 0 len buf
+    if or le n 0 gt n 40
+      ret 64
+    end
+    ret stListen dir part buf 0 ulong n
+  end
+  n = argread 5 buf 0 len buf
+  if or le n 0 gt n 40
+    ret 64
+  end
+  first = ulong 6
+  binary = optIs first stScoresCmd
+  if binary
+    first = add first 1
+  end
+  audit = optIs first stAuditCmd
+  if audit
+    first = add first 1
+  end
+  stPlanReset audit
+  if not stPlanCLI first
+    ret 64
+  end
+  ret stPrompt dir part buf 0 ulong n binary
+end
+
+fn stCLI to int
+  if not or optIs 2 stRunCmd or optIs 2 nrMeshCmd optIs 2 nrServeCmd
+    ret stKit
+  end
+  if lt argcnt 5
+    ret 64
+  end
+  dir = new uchar 4096 0
+  n = argread 3 dir 0 len dir
+  if or le n 0 gt n 4000
+    ret 64
+  end
+  if not tileLocal
+    ret 69
+  end
+  stBegin ST_TILED
+  if not optIs 2 stRunCmd
+    ret stWithPool part dir 0 ulong n
+  end
+  stPlanReset false
+  binary = optIs 5 stScoresCmd
+  first = ulong 5
+  if binary
+    first = add first 1
+  end
+  rc = stProgram first
+  if eq rc 0
+    rc = stPrompt part dir 0 ulong n part lf 0 0 binary
+  end
+  ret programEnd rc
+end

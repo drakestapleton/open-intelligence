@@ -1,0 +1,255 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note A single immutable model, Karpathy's stories260K. Its checkpoint uses the
+note version-zero Llama 2 layout. Read only the documented little-endian fields.
+note Source tensors occur in group order, then in layer order within a group.
+note All sizes and offsets are derived here. Never allocate from a downloaded header.
+const ST_WIDTH ulong 64
+const ST_FF ulong 172
+const ST_KV ulong 32
+const ST_LAYERS ulong 5
+const ST_HEADS ulong 8
+const ST_VOCAB ulong 512
+const ST_CONTEXT ulong 512
+const ST_CKPT ulong 1056540
+const ST_TOK ulong 6227
+const ST_HEADER ulong 1032
+const ST_ROOM ulong 196608
+const ST_SHARED ulong 5
+const ST_TOKENIZER ulong 6
+text stModelName "stories260k"
+text stOriginal "stories260K.bin"
+text stVocabulary "tok512.bin"
+text stEmbFile "head.safetensors"
+text stPiece "layer0.safetensors"
+text stOrigSHA "b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696"
+text stVocabSHA "037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312"
+text stIntro "{\"__metadata__\":{\"model\":\"stories260k\",\"part\":\""
+text stClose "\"}"
+text stOpen ",\""
+text stType "\":{\"dtype\":\"F32\",\"shape\":["
+text stOffsets "],\"data_offsets\":["
+text stEnd "]}"
+text stComma ","
+text stRoot "}"
+text stTensor0 "token_embedding"
+text stTensor1 "attention_norm"
+text stTensor2 "wq"
+text stTensor3 "wk"
+text stTensor4 "wv"
+text stTensor5 "wo"
+text stTensor6 "ffn_norm"
+text stTensor7 "w1"
+text stTensor8 "w2"
+text stTensor9 "w3"
+text stTensor10 "output_norm"
+
+fn stRows group ulong to ulong
+  if eq group 0
+    ret ST_VOCAB
+  end
+  if or eq group 3 eq group 4
+    ret ST_KV
+  end
+  if or eq group 7 eq group 9
+    ret ST_FF
+  end
+  ret ST_WIDTH
+end
+
+fn stCols group ulong to ulong
+  if or eq group 1 or eq group 6 eq group 10
+    ret 1
+  end
+  if eq group 8
+    ret ST_FF
+  end
+  ret ST_WIDTH
+end
+
+fn stSpan group ulong to ulong
+  ret mul 4 mul stRows group stCols group
+end
+
+fn stIn group ulong id ulong to bool
+  if eq id ST_SHARED
+    ret or eq group 0 eq group 10
+  end
+  ret and lt id ST_LAYERS and gt group 0 lt group 10
+end
+
+fn stFrom group ulong id ulong to ulong
+  p = ulong 28
+  for g ulong group bound 11
+    repeats = ST_LAYERS
+    if or eq g 0 eq g 10
+      repeats = ulong 1
+    end
+    p = add p mul repeats stSpan g
+  end
+  if and gt group 0 lt group 10
+    p = add p mul id stSpan group
+  end
+  ret p
+end
+
+fn stOffset group ulong id ulong to ulong
+  p = ulong 0
+  for g ulong group bound 11
+    if stIn g id
+      p = add p stSpan g
+    end
+  end
+  ret p
+end
+
+fn stBytes id ulong to ulong
+  if eq id ST_TOKENIZER
+    ret ST_TOK
+  end
+  if gt id ST_SHARED
+    ret 0
+  end
+  ret add ST_HEADER stOffset 11 id
+end
+
+fn stShape src view uchar * to bool
+  if ne len src ST_CKPT
+    ret false
+  end
+  if or ne leRead src 0 4 ST_WIDTH ne leRead src 4 4 ST_FF
+    ret false
+  end
+  if or ne leRead src 8 4 ST_LAYERS ne leRead src 12 4 ST_HEADS
+    ret false
+  end
+  if or ne leRead src 16 4 4 ne leRead src 20 4 ST_VOCAB
+    ret false
+  end
+  if ne leRead src 24 4 ST_CONTEXT
+    ret false
+  end
+  note Historical RoPE tables follow the shared final norm. They are never executed.
+  ret eq add stFrom 11 0 mul 4 mul ST_CONTEXT div ST_WIDTH ST_HEADS ST_CKPT
+end
+
+fn stAppend dst edit uchar * p ulong s view uchar * to ulong
+  if gt add p len s len dst
+    exit 61
+  end
+  copyTo dst p s
+  ret add p len s
+end
+
+fn stDec dst edit uchar * p ulong n ulong to ulong
+  digits = new uchar 20 0
+  tail = ulong 20
+  while true bound 20
+    tail = sub tail 1
+    put digits tail uchar add 48 rem n 10
+    n = div n 10
+    if eq n 0
+      break
+    end
+  end
+  ret stAppend dst p part digits tail sub 20 tail
+end
+
+fn stName dst edit uchar * p ulong g ulong to ulong
+  if eq g 0
+    ret stAppend dst p stTensor0
+  end
+  if eq g 1
+    ret stAppend dst p stTensor1
+  end
+  if eq g 2
+    ret stAppend dst p stTensor2
+  end
+  if eq g 3
+    ret stAppend dst p stTensor3
+  end
+  if eq g 4
+    ret stAppend dst p stTensor4
+  end
+  if eq g 5
+    ret stAppend dst p stTensor5
+  end
+  if eq g 6
+    ret stAppend dst p stTensor6
+  end
+  if eq g 7
+    ret stAppend dst p stTensor7
+  end
+  if eq g 8
+    ret stAppend dst p stTensor8
+  end
+  if eq g 9
+    ret stAppend dst p stTensor9
+  end
+  ret stAppend dst p stTensor10
+end
+
+fn stHeader id ulong dst edit uchar * to bool
+  if or gt id ST_SHARED ne len dst ST_HEADER
+    ret false
+  end
+  leWrite dst 0 8 sub ST_HEADER 8
+  p = stAppend dst 8 stIntro
+  p = stDec dst p id
+  p = stAppend dst p stClose
+  for g ulong 11
+    if stIn g id
+      p = stAppend dst p stOpen
+      p = stName dst p g
+      p = stAppend dst p stType
+      p = stDec dst p stRows g
+      if ne stCols g 1
+        p = stAppend dst p stComma
+        p = stDec dst p stCols g
+      end
+      p = stAppend dst p stOffsets
+      start = stOffset g id
+      p = stDec dst p start
+      p = stAppend dst p stComma
+      p = stDec dst p add start stSpan g
+      p = stAppend dst p stEnd
+    end
+  end
+  p = stAppend dst p stRoot
+  for i ulong sub ST_HEADER p bound ST_HEADER
+    put dst add p i 32
+  end
+  ret true
+end
+
+fn stMake src view uchar * id ulong dst edit uchar * to bool
+  if or gt id ST_SHARED not stShape src
+    ret false
+  end
+  if ne len dst stBytes id
+    ret false
+  end
+  if not stHeader id part dst 0 ST_HEADER
+    ret false
+  end
+  for g ulong 11
+    if stIn g id
+      n = stSpan g
+      start = stFrom g id
+      if gt add start n len src
+        ret false
+      end
+      copyTo dst add ST_HEADER stOffset g id part src start n
+    end
+  end
+  ret true
+end
+
+fn stDigest src view uchar * sha view uchar * to bool
+  pin = new uchar 32 0
+  got = new uchar 32 0
+  if not hexRead sha pin
+    ret false
+  end
+  hashBytes src got
+  ret same pin got
+end

@@ -1,0 +1,45 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Read the upstream checkpoint. Print canonical fragment lengths, digests
+note and inclusive source byte ranges for auditing a partial download.
+text stColon ":"
+text stDash "-"
+text stTab " "
+fn main to int
+  src = new uchar ST_CKPT 0
+  b = new uchar ST_ROOM 0
+  sha = new uchar 32 0
+  if ne readToEnd 0 src long ST_CKPT
+    ret 61
+  end
+  if not stDigest src stOrigSHA
+    ret 61
+  end
+  if gt argcnt 1
+    put src 0 xor get src 0 1
+  end
+  for i ulong 6
+    n = stBytes i
+    if or gt n ST_ROOM not stMake src i part b 0 n
+      ret 61
+    end
+    printNum i
+    say stTab
+    printNum n
+    say stTab
+    hashBytes part b 0 n sha
+    displayKey sha
+    for g ulong 11
+      if stIn g i
+        start = stFrom g i
+        say stTab
+        printNum g
+        say stColon
+        printNum start
+        say stDash
+        printNum sub add start stSpan g 1
+      end
+    end
+    say lf
+  end
+  ret 0
+end

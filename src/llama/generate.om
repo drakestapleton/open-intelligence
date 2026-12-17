@@ -1,0 +1,126 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Stream state is local to a single request. Prefill includes BOS.
+note Scores are emitted only by the explicit binary CLI diagnostic.
+const ST_LIMIT ulong 0
+const ST_BINARY ulong 1
+const ST_PREFIX ulong 2
+const ST_GENERATED ulong 3
+const ST_LENGTH ulong 4
+const ST_STOPPED ulong 5
+const ST_POSITIONS ulong 6
+const ST_FIRST_NS ulong 7
+const ST_ELAPSED_NS ulong 8
+const ST_STARTED_NS ulong 9
+global stResult ulong 10
+
+fn stScores scores view f32 512 to bool
+  raw = new uchar 2048 0
+  for i ulong ST_VOCAB
+    fpPut raw mul i 4 get scores i
+  end
+  ret sendAllBytes 1 raw
+end
+
+fn stEmit tok view uchar 6227 token ulong previous ulong output edit uchar 4096 to bool
+  piece = new uchar 8 0
+  n = stDecode tok previous token piece
+  start = get stResult ST_LENGTH
+  if gt add start n len output
+    ret false
+  end
+  copyTo output start part piece 0 n
+  put stResult ST_LENGTH add start n
+  put stResult ST_GENERATED add get stResult ST_GENERATED 1
+  ret true
+end
+
+fn stSequence channels edit uchar 4480 name view uchar * tok view uchar 6227 ids view ulong 514 output edit uchar 4096 to int
+  scores = new f32 512 0.0f32
+  token = ulong 1
+  prefix = get stResult ST_PREFIX
+  n = sub add prefix get stResult ST_LIMIT 1
+  for pos ulong n bound 512
+    rc = stForward channels name pos token scores
+    if ne rc 0
+      ret rc
+    end
+    put stResult ST_POSITIONS add pos 1
+    if lt add pos 1 prefix
+      token = get ids add pos 1
+      continue
+    end
+    if eq add pos 1 prefix
+      put stResult ST_FIRST_NS sub nrNow get stResult ST_STARTED_NS
+    end
+    if ne get stResult ST_BINARY 0
+      if not stScores scores
+        ret 90
+      end
+    end
+    nextId = stPick scores
+    if lt nextId 3
+      put stResult ST_STOPPED 1
+      break
+    end
+    if not stEmit tok nextId token output
+      ret 61
+    end
+    if not swDelta output
+      ret 90
+    end
+    token = nextId
+  end
+  if not jcUtf8 part output 0 get stResult ST_LENGTH
+    ret 61
+  end
+  ret 0
+end
+
+fn stOptions limit ulong binary bool to void
+  for i ulong 10
+    put stResult i 0
+  end
+  put stResult ST_STARTED_NS nrNow
+  put stResult ST_LIMIT limit
+  if binary
+    put stResult ST_BINARY 1
+  end
+end
+
+fn stRequest dir view uchar * name view uchar * prompt view uchar * output edit uchar 4096 to int
+  channels = new uchar 4480 0
+  tok = new uchar ST_TOK 0
+  ids = new ulong 514 0
+  limit = get stResult ST_LIMIT
+  if or eq limit 0 gt limit ST_CONTEXT
+    ret 64
+  end
+  if ne len name 0
+    if not wcAllowed prompt
+      ret 65
+    end
+  end
+  rc = stRead dir ST_TOKENIZER tok
+  if ne rc 0
+    ret rc
+  end
+  if not stVocab tok
+    ret 61
+  end
+  count = stEncode tok prompt ids
+  if or eq count 0 gt add count limit add ST_CONTEXT 1
+    ret 64
+  end
+  put stResult ST_PREFIX count
+  rc = stPrepare dir
+  if ne rc 0
+    ret rc
+  end
+  rc = stConnect channels name
+  if eq rc 0
+    rc = stSequence channels name tok ids output
+  end
+  stFinish channels
+  put stResult ST_ELAPSED_NS sub nrNow get stResult ST_STARTED_NS
+  ret rc
+end

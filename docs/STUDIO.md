@@ -1,19 +1,19 @@
 # Studio
 
-Studio runs on the computer where you launch it. Try **Run** first. The built-in model needs no account, download or worker. You can put one layer on another computer when you are ready to test a split.
+Studio runs on the computer where you launch it. With a [release kit](../README.md#open-studio), choose **Write** to continue a story. For a small deterministic check, launch without model files and choose **Run**.
 
 ## Start a private session
 
-[Build the executable](../README.md#open-studio), give each device its own private working directory and run the following in that directory. These examples assume you copied the executable there.
+Use a private working directory on each device. From the unpacked kit, launch the model. If you [built the executable](../README.md#build-from-source) without any model files, omit `--stories model`.
 
 ```sh
 umask 077
-./open-intelligence studio
+./open-intelligence studio --stories model
 ```
 
 Open [127.0.0.1:18180](http://127.0.0.1:18180/). Paste the 64-character **session key** from the first line of standard output. Anyone who has this key can operate Studio, including its pool controls. Keep terminal output private. Never enter a device seed here.
 
-Type `Hello` and select **Run**. The diagram shows which computer performs each part. The tesseract can be paused independently of compute sharing. The footer offers Amber, Parchment, High contrast and Red-green safe themes.
+With Stories260K, leave the suggested opening or enter one of your own and select **Write**. **Continue** feeds the combined story back into the local model when enough room remains. Without model files, type `Hello` and select **Run**. The diagram shows which computer performs each part. The tesseract can be paused independently of compute sharing. The footer offers Amber, Parchment, High contrast and Red-green safe themes.
 
 The `oi-tiny-1` model has four layers and synthetic weights. It hashes the sample into a single starting token and selects the highest scoring token at each step. It only produces IDs `t0` through `t31`. Expect a sequence such as `t9 t13 t18`, with no prose. A separate local scalar run supplies all 32 expected binary32 scores per position. A token appears only after every score matches bit for bit. A **0 ULP** result applies to that output. It cannot establish the physical identity of a device. Simulation is labeled.
 
@@ -39,6 +39,18 @@ The worker waits up to a minute for a handshake and serves one job. Start it aga
 On the owner, expand **Use this worker** beside the member. Enter the same worker address and the requester's own reachable local IPv4 address and port. Select **Select worker**, return to **Run** and check the displayed worker fingerprint before sending `Hello`. The requester runs layers 0 and 1, the worker runs layer 2 and the requester finishes layer 3. The owner can restore local mode with **Use this computer only**. Selection also clears when you change profiles or restart Studio.
 
 Studio checks both membership and the channel when a request begins. A missing worker stops the job. If another tab changes placement, return to **Run** to review the destination and submit again. An interruption after streaming starts leaves only the verified prefix. For standby, broker and private circuit options, see [transport](TRANSPORT.md).
+
+### Use the trained model on two machines
+
+Start Studio with `studio family --stories model`. Replace the worker command above with
+
+```sh
+./open-intelligence stories worker worker 2 3 laptop "$OWNER" "$ENDPOINT" "$CLIENT_EP"
+```
+
+Use a [directory named worker](STORIES.md#prepare-the-files) that holds layer 2, or replace the second `worker` with `model` for a whole kit. The requester keeps layers 0, 1, 3 and 4. Set `CLIENT_EP` to its address and port in the worker selection form. The contributor starts a new process for each request. The **Continue** button is available only for local runs.
+
+The story view displays the worker profile and time. There is no automatic replay of the remote layer. Use the [audited CLI comparison](STORIES.md#compare-every-returned-bit) with all model files for a numerical check. Choose the matching worker command when switching between models.
 
 ## Control sharing
 
@@ -73,9 +85,11 @@ printf 'Authorization: Bearer %s\n' "$ACCESS" |
 unset ACCESS
 ```
 
-A complete stream starts with an assistant role and sends one verified token at a time, a finish record, optional usage and `[DONE]`. Discard interrupted results. Omit both `stream` and `stream_options` for a single JSON response. Use `GET /v1/models` with the same authentication to list the local model.
+With `--stories model`, change the model name in the example to `stories260k` and the input to `Once upon a time`. This model continues the input. It has no chat template. Its prompt count includes the beginning-of-sequence token and the encoded text. It reports generated text tokens separately. The built-in probe remains available as `oi-tiny-1`.
 
-* Use a JSON body of up to 8,192 bytes. Provide one to sixteen plain-text messages with `system`, `developer`, `assistant` or `user` roles, ending in a user message. The probe joins their text with newlines, up to 512 UTF-8 bytes total. Its usage counter reports one input token.
+A complete stream starts with an assistant role, sends text deltas and a finish record, then optional usage and `[DONE]`. Byte tokens may be combined to finish a UTF-8 character. A story interruption after the stream starts emits an error when possible and omits `[DONE]`. Discard partial results. Omit both `stream` and `stream_options` for a single JSON response. Use `GET /v1/models` with the same authentication to list available models.
+
+* Use a JSON body of up to 8,192 bytes. Provide one to sixteen plain-text messages with `system`, `developer`, `assistant` or `user` roles, ending in a user message. Both models join the text with newlines, up to 512 UTF-8 bytes total. The built-in probe counts one input token. Stories260K must also fit its 512-position context.
 * Choose `max_completion_tokens` or `max_tokens` from 1 through 64. The default is 12. Only greedy output is supported. Optional `temperature` must be `0` or `0.0` and `n` must be `1`.
 * Unknown fields, duplicates and unsupported settings are refused. Samples pass through a local privacy filter. Use disposable text even on a local run. The filter cannot identify every secret.
 * HTTP 400 means malformed input or an unsupported option. Check authentication and policy on 403. Reopen a stale form on 409. Check the worker or restore local execution on 503.

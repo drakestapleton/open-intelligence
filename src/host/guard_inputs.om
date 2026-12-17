@@ -4,6 +4,6 @@ fn igInputs name view uchar * seq ulong values edit ulong 4 to bool
   ret osSense values
 end
 
-fn igOutput name view uchar * rep edit uchar 196 to void
+fn igOutput name view uchar * rep edit uchar * to void
   ret
 end

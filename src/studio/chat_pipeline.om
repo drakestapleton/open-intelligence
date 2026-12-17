@@ -208,6 +208,9 @@ fn wcChat fd int cfg view uchar 128 j view ulong 8 prompt view uchar 512 grant v
   if and eq get j 2 2 ne len grant 64
     ret 65
   end
+  if eq get j 3 2
+    ret swChat fd cfg j prompt grant
+  end
   s = new ulong 16 0
   digest = new uchar 32 0
   n = get j 4

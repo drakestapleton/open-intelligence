@@ -1,0 +1,67 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text stProse "Once upon a time"
+text stInput "  A red hat.\n\t<0x41> isn't A."
+text stEmpty ""
+
+fn testToken b view uchar * prompt view uchar * to bool
+  ids = new ulong 514 0
+  rebuilt = new uchar 512 0
+  piece = new uchar 8 0
+  n = stEncode b prompt ids
+  if or eq n 0 ne get ids 0 1
+    ret false
+  end
+  p = ulong 0
+  for i ulong sub n 1 bound 513
+    id = get ids add i 1
+    size = stDecode b get ids i id piece
+    if gt add p size len rebuilt
+      ret false
+    end
+    copyTo rebuilt p part piece 0 size
+    p = add p size
+    printNum id
+    say stSpace
+  end
+  say lf
+  ret same prompt part rebuilt 0 p
+end
+
+fn main to int
+  b = new uchar ST_TOK 0
+  utf = new uchar 7 0
+  ids = new ulong 514 0
+  if ne readToEnd 0 b long ST_TOK
+    ret 61
+  end
+  if gt argcnt 1
+    put b 47 xor get b 47 1
+  end
+  if not stVocab b
+    ret 61
+  end
+  if not testToken b stEmpty
+    ret 61
+  end
+  if not testToken b stProse
+    ret 61
+  end
+  if not testToken b stInput
+    ret 61
+  end
+  put utf 0 195
+  put utf 1 169
+  put utf 2 32
+  put utf 3 240
+  put utf 4 159
+  put utf 5 140
+  put utf 6 142
+  if not testToken b utf
+    ret 61
+  end
+  put utf 1 255
+  if ne stEncode b utf ids 0
+    ret 61
+  end
+  ret 0
+end

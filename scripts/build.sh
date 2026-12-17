@@ -17,7 +17,7 @@ case "${2:-open-intelligence}" in
   guard-fixture) name=guard-fixture; main=src/main.om ;;
   tray_macos) test "$arch" = a64macos || exit 64; name=$2; main=tests/$name.om ;;
   tray_linux) test "$arch" != a64macos || exit 64; name=$2; main=tests/$name.om ;;
-  http_request|http_response|stream|chat_request|studio_score|tesseract) name=$2; main=tests/$name.om ;;
+  http_request|http_response|stream|chat_request|studio_score|tesseract|stories_capture|stories_wire|stories_forward|stories_project|stories_layout|stories_store|stories_tokenizer) name=$2; main=tests/$name.om ;;
   acvp) name=acvp; main=tests/vectors/driver.om ;;
   socket_slot) name=socket_slot; main=tests/socket_slot.om ;;
   crypto|firewall|manifest|invite|admission|tile|wire|shard|worker|stage|tiny_hashes|program|arm|ocl|datagram|tunnel|opaque|broker|zeroip|ledger|guard|channel|capture) name=$2; main=tests/$name.om ;;
@@ -50,7 +50,7 @@ case "$name" in
   crypto|firewall|manifest|invite|admission) ;;
   datagram|tunnel|opaque|broker) network=yes; units="$units src/net.units" ;;
   zeroip) network=yes; units="$units src/net.units src/zeroip.units" ;;
-  guard|guard-fixture|ledger|channel|capture|open-intelligence|http_request|http_response|stream|chat_request|studio_score|tesseract|tray_macos|tray_linux)
+  guard|guard-fixture|ledger|channel|capture|open-intelligence|http_request|http_response|stream|chat_request|studio_score|tesseract|tray_macos|tray_linux|stories_*)
     network=yes
     units="$units src/pipeline.units src/net.units src/zeroip.units src/channel.units src/ledger.units"
     if [ "$arch" = a64macos ]; then units="$units src/mac.units"
@@ -58,7 +58,7 @@ case "$name" in
   *) units="$units src/pipeline.units" ;;
 esac
 case "$name" in
-  open-intelligence|guard-fixture|http_request|http_response|stream|chat_request|studio_score|tesseract|tray_macos|tray_linux) units="$units src/studio.units" ;;
+  open-intelligence|guard-fixture|http_request|http_response|stream|chat_request|studio_score|tesseract|tray_macos|tray_linux|stories_*) units="$units src/studio.units src/stories.units" ;;
 esac
 case "$driver/$name" in
   static/acvp)
@@ -79,6 +79,9 @@ case "$driver/$name" in
      else
        set -- $(cat $units)
      fi ;;
+esac
+case "$name" in
+  capture|stories_capture) set -- "$@" tests/capture_common.om ;;
 esac
 if [ "$name" = guard-fixture ]; then
   set -- $(printf '%s\n' "$@" | sed 's@^src/host/guard_inputs.om$@tests/guard_inputs.om@')

@@ -23,4 +23,5 @@ fn uaCSS fd int to void
   whWrite fd uaStyle8
   whWrite fd uaStyle9
   whWrite fd uaStyle10
+  whWrite fd swSheet
 end

@@ -35,7 +35,7 @@ fn igInputs name view uchar * seq ulong values edit ulong 4 to bool
   ret true
 end
 
-fn igOutput name view uchar * rep edit uchar 196 to void
+fn igOutput name view uchar * rep edit uchar * to void
   if not same name testWrong
     ret
   end
@@ -44,6 +44,7 @@ fn igOutput name view uchar * rep edit uchar 196 to void
   end
   digest = new uchar 32 0
   put rep 100 xor get rep 100 1
-  ppDigest part rep 0 164 digest
-  copyTo rep 164 digest
+  last = sub len rep 32
+  ppDigest part rep 0 last digest
+  copyTo rep last digest
 end

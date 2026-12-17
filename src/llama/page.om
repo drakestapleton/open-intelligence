@@ -1,0 +1,71 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text swLead "<p class=\"lead\">Start a story. A small Llama model writes the next few lines.</p>"
+text swSolo "<small>All five layers run on this computer.</small>"
+text swNeed "<small>Layer 2 needs a worker.</small>"
+text swChoose "Choose a worker"
+text swInput "<div class=\"composer\"><label class=\"sr\" for=\"prompt\">Opening line</label><input id=\"prompt\" name=\"prompt\" required maxlength=\"512\" placeholder=\"Start another story\" autocomplete=\"off\"><div class=\"between\"><span class=\"model\">stories260k</span><select aria-label=\"Output length\" name=\"length\">"
+text swOpening "<div class=\"composer\"><label class=\"sr\" for=\"prompt\">Opening line</label><input id=\"prompt\" name=\"prompt\" required maxlength=\"512\" value=\"Once upon a time\" autocomplete=\"off\"><div class=\"between\"><span class=\"model\">stories260k</span><select aria-label=\"Output length\" name=\"length\">"
+text swSend "</select><button class=\"primary\">Write <span aria-hidden=\"true\">→</span></button></div></div></form>"
+text swLayer34 "Layers 3–4"
+text swBody "<div class=\"intro result\"><h1 class=\"sr\">Your story</h1><div class=\"eyebrow\">Stories260K · Llama 2</div><p class=\"story\"><em>"
+text swBodyText "</em>"
+text swBodyEnd "</p><div class=\"check next\"><output>"
+text swTime " ms</output>"
+text swNext "<input type=\"hidden\" name=\"length\" value=\""
+text swResume "<input type=\"hidden\" name=\"prompt\" value=\""
+text swMore "Continue"
+text swSheet ".next{display:flex;flex-wrap:wrap;align-items:center;gap:18px}.next button{font-weight:600;color:var(--accent);text-decoration:underline;text-underline-offset:5px;padding-inline:0}\n.intro .story{font:400 clamp(22px,2vw,32px)/1.46 var(--font-serif);letter-spacing:-.012em;margin:18px 0;overflow-wrap:anywhere;white-space:pre-wrap;color:var(--body)}\n.intro .story em{color:var(--accent);font-style:italic}\n"
+
+note A continuation is an ordinary, freshly authorized local request.
+note Only show the action if even a full byte fallback fits the context.
+fn swFollow fd int cfg view uchar 128 key view uchar 128 prompt view uchar * output view uchar * to void
+  if or ne get stResult ST_STOPPED 0 ne leRead cfg WC_DEST 8 0
+    ret
+  end
+  if gt add add len prompt len output get stResult ST_LIMIT 511
+    ret
+  end
+  nextText = new uchar 512 0
+  copyTo nextText 0 prompt
+  copyTo nextText len prompt output
+  n = add len prompt len output
+  safe = wcAllowed part nextText 0 n
+  ntWipe nextText
+  if not safe
+    ret
+  end
+  digest = new uchar 32 0
+  wpPlacementHash cfg digest
+  uaBound fd wpChat key cfg 0
+  whWrite fd ucPlacement
+  whHex fd digest
+  whWrite fd uaEnd
+  whWrite fd swNext
+  whNum fd get stResult ST_LIMIT
+  whWrite fd uaEnd
+  whWrite fd swResume
+  swText fd prompt true
+  swText fd output true
+  whWrite fd uaEnd
+  uaAction fd uaButton swMore
+end
+
+fn swResultPage fd int cfg view uchar 128 grant view uchar * prompt view uchar * output view uchar 4096 to void
+  form = new uchar 128 0
+  copyTo form 64 grant
+  uaHead fd form cfg 0
+  whWrite fd ucResults
+  ucMap fd ne get stLive 2 0 get swOutput SW_CHIP get swOutput SW_ENGINE
+  whWrite fd swBody
+  swText fd prompt true
+  whWrite fd swBodyText
+  swText fd part output 0 get stResult ST_LENGTH true
+  whWrite fd swBodyEnd
+  ucLength fd get stResult ST_GENERATED
+  whWrite fd ucSep
+  whNum fd div get stResult ST_ELAPSED_NS 1000000
+  whWrite fd swTime
+  swFollow fd cfg form prompt part output 0 get stResult ST_LENGTH
+  ntWipe form
+  whWrite fd uaEndBox
+end

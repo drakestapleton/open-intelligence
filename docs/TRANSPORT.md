@@ -2,6 +2,8 @@
 
 Use disposable keys in a private directory. The examples send synthetic data only. The coordinator executes layers 0, 1 and 3 of the built-in model. The contributor loads layer 2. The coordinator also loads the reference shard for independent replay. Each input position produces 128 bytes of little-endian FP32 logits on standard output. Progress goes to standard error.
 
+For a trained Llama split use the [Stories commands](STORIES.md#hand-off-layer-2). They use the same signed membership and protected routes. Each interval has its own worker and cache. A warm standby follows every input position from the beginning.
+
 ## Two computers on a LAN
 
 Install a native build on each machine. Use the [invitation example](../README.md#invite-a-computer) with separate profiles on each machine. The owner profile here is `family`, the contributor profile is `laptop`. Set `OWNER` and `WORKER` to the two public keys returned by `key PROFILE`. Set `ENDPOINT` to the contributor's actual IPv4 address and UDP port, for example `192.168.1.20:8850`. Use a trusted channel to exchange these values.

@@ -1,0 +1,12 @@
+src/llama/layout.om
+src/llama/store.om
+src/llama/tokenizer.om
+src/llama/projection.om
+src/llama/decoder.om
+src/llama/transport.om
+src/llama/channel.om
+src/llama/routing.om
+src/llama/generate.om
+src/llama/commands.om
+src/llama/web.om
+src/llama/page.om

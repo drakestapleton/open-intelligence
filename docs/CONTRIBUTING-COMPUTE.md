@@ -1,6 +1,8 @@
 # Contribute compute on your terms
 
-The default private pool lets its members share without credits. A pool owner can enable Give-to-Get. One successful twelve-position job earns one unit of work within that pool. Members cannot sell units, transfer them to other pools, or exchange them for public compute.
+The default private pool lets its members share without credits. A pool owner can enable Give-to-Get. One successful twelve-position built-in model job earns one unit of work within that pool. Members cannot sell units, transfer them to other pools, or exchange them for public compute.
+
+Stories260K jobs use unmetered private pools. The credit unit covers the fixed test workload only. Choosing a metered pool blocks the trained split. No story generation receives or spends a credit.
 
 ## Before you contribute
 

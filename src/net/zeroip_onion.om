@@ -102,6 +102,10 @@ fn nzIdentity chan edit uchar 448 to bool
 end
 
 fn nzRoute chan view uchar 448 name view uchar * to bool
+  ret nzRouteFrom chan name 6
+end
+
+fn nzRouteFrom chan view uchar 448 name view uchar * index ulong to bool
   m = new uchar 65536 0
   ix = new ulong 8 0
   key = new uchar 32 0
@@ -113,7 +117,7 @@ fn nzRoute chan view uchar 448 name view uchar * to bool
     ret false
   end
   for h ulong 3
-    if ne argread add 6 h raw 0 257 256
+    if ne argread add index h raw 0 257 256
       ret false
     end
     if not hexRead part raw 0 256 card

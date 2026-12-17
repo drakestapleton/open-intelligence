@@ -23,49 +23,6 @@ text jcZero "0"
 text jcDecimal "0.0"
 text jcOne "1"
 
-fn jcUtf8 b view uchar * to bool
-  p = ulong 0
-  while lt p len b bound 188416
-    x = get b p
-    p = add p 1
-    if lt x 128
-      if and lt x 32 and ne x 10 ne x 9
-        ret false
-      end
-      if eq x 127
-        ret false
-      end
-      continue
-    end
-    if or lt x 194 gt x 244
-      ret false
-    end
-    n = ulong 1
-    if ge x 224
-      n = 2
-    end
-    if ge x 240
-      n = 3
-    end
-    if gt add p n len b
-      ret false
-    end
-    first = get b p
-    if or and eq x 224 lt first 160 and eq x 237 ge first 160
-      ret false
-    end
-    if or and eq x 240 lt first 144 and eq x 244 ge first 144
-      ret false
-    end
-    for i ulong n bound 3
-      if ne and get b add p i 192 128
-        ret false
-      end
-    end
-    p = add p n
-  end
-  ret true
-end
 
 fn jcPoint dst edit uchar * p ulong v ulong to ulong
   n = ulong 1
@@ -405,6 +362,10 @@ fn jcField b view uchar * j edit ulong 8 prompt edit uchar 512 to bool
     end
     if same part m 0 n jcTiny
       put j 3 1
+      ret true
+    end
+    if and swEnabled same part m 0 n stModelName
+      put j 3 2
       ret true
     end
     ret false

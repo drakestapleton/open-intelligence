@@ -1,0 +1,275 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Six SafeTensors plus the original tokenizer. A particular layer's
+note contents are fixed, including its header. A failed import writes nothing.
+text stSHA0 "afce3af19419de2bd37f97812e76bb7f7e333ed4a2a65681db24d8585cc08dd1"
+text stSHA1 "b7ec504d70505cc348ac2c67b4ca41a89ef2dfb812fcdf138d872719da184d7f"
+text stSHA2 "6eb901abe1f479c1eaa0baf3f545376321b5948f3075f54caad736835b6c4786"
+text stSHA3 "0a16b127b622de3c4c0403e2e0a0835d21b6cb1e02b7e22af979319af8fcc7df"
+text stSHA4 "aa9d0a563177d6539a36efb2c4663d7e75aa1a6b51c80ba023a8e2dbad2c30eb"
+text stSHA5 "41479e99d26c2007c7d29d6319af0fcbe117b55400d02db61a450db56e8bf4e6"
+text stCmd "stories"
+text stPackCmd "pack"
+text stVerifyCmd "verify"
+text stImportCmd "install"
+text stPartialCmd "from-ranges"
+text stRangesCmd "ranges"
+text stHeadCmd "head"
+text stTokCmd "tok"
+text stDivide "-"
+text stPad "  "
+text stHelpKit "  stories pack DIRECTORY < stories260K.bin\n  stories install DIRECTORY PART < FILE\n  stories ranges PART\n  stories from-ranges DIRECTORY PART < CONCATENATED_RANGES\n  stories verify DIRECTORY [PART]       PART = 0..4, head or tok\n"
+
+fn stPin id ulong pin edit uchar 32 to bool
+  if eq id 0
+    ret hexRead stSHA0 pin
+  end
+  if eq id 1
+    ret hexRead stSHA1 pin
+  end
+  if eq id 2
+    ret hexRead stSHA2 pin
+  end
+  if eq id 3
+    ret hexRead stSHA3 pin
+  end
+  if eq id 4
+    ret hexRead stSHA4 pin
+  end
+  if eq id ST_SHARED
+    ret hexRead stSHA5 pin
+  end
+  if eq id ST_TOKENIZER
+    ret hexRead stVocabSHA pin
+  end
+  ret false
+end
+
+fn stValid id ulong data view uchar * to bool
+  h = new uchar 32 0
+  want = new uchar 32 0
+  header = new uchar ST_HEADER 0
+  if or ne len data stBytes id not stPin id want
+    ret false
+  end
+  hashBytes data h
+  if not same want h
+    ret false
+  end
+  if eq id ST_TOKENIZER
+    ret true
+  end
+  if not stHeader id header
+    ret false
+  end
+  ret same part data 0 ST_HEADER header
+end
+
+fn stFile id ulong dst edit uchar * p ulong to ulong
+  if lt id ST_LAYERS
+    n = stAppend dst p stPiece
+    put dst add p 5 uchar add 48 id
+    ret n
+  end
+  if eq id ST_SHARED
+    ret stAppend dst p stEmbFile
+  end
+  if eq id ST_TOKENIZER
+    ret stAppend dst p stVocabulary
+  end
+  ret 0
+end
+
+fn stPath dir view uchar * id ulong path edit uchar 4096 to ulong
+  if or eq len dir 0 gt len dir 4000
+    ret 0
+  end
+  copyTo path 0 dir
+  put path len dir 47
+  ret stFile id path add len dir 1
+end
+
+fn stRead dir view uchar * id ulong dst edit uchar * to int
+  path = new uchar 4096 0
+  n = stPath dir id path
+  if or eq n 0 ne len dst stBytes id
+    ret 64
+  end
+  fd = fopen path 0 n 0 0
+  if lt fd 0
+    ret 66
+  end
+  used = readToEnd int fd dst
+  r = fclose int fd
+  if or ne used long len dst ne r 0
+    ret 61
+  end
+  if not stValid id dst
+    ret 61
+  end
+  ret 0
+end
+
+fn stWrite dir view uchar * id ulong data view uchar * to int
+  path = new uchar 4096 0
+  n = stPath dir id path
+  if eq n 0
+    ret 64
+  end
+  if not stValid id data
+    ret 61
+  end
+  fd = fopen path 0 n 193 384
+  if lt fd 0
+    ret 73
+  end
+  ok = sendAllBytes int fd data
+  r = fclose int fd
+  if or not ok ne r 0
+    ret 73
+  end
+  ret 0
+end
+
+fn stList id ulong to int
+  filename = new uchar 32 0
+  h = new uchar 32 0
+  if not stPin id h
+    ret 64
+  end
+  displayKey h
+  say stPad
+  n = stFile id filename 0
+  say part filename 0 n
+  say lf
+  ret 0
+end
+
+fn stCheckFile dir view uchar * id ulong to int
+  b = new uchar ST_ROOM 0
+  r = stRead dir id part b 0 stBytes id
+  if ne r 0
+    ret r
+  end
+  ret stList id
+end
+
+note A distributor can split an independently pinned upstream checkpoint.
+note A contributor instead imports a single shard or the selected byte ranges.
+fn stPack dir view uchar * to int
+  src = new uchar ST_CKPT 0
+  b = new uchar ST_ROOM 0
+  if ne readToEnd 0 src long ST_CKPT
+    ret 61
+  end
+  if not stDigest src stOrigSHA
+    ret 61
+  end
+  for id ulong 6
+    n = stBytes id
+    if not stMake src id part b 0 n
+      ret 61
+    end
+    r = stWrite dir id part b 0 n
+    if ne r 0
+      ret r
+    end
+    r = stList id
+    if ne r 0
+      ret r
+    end
+  end
+  ret 0
+end
+
+fn stRanges id ulong to int
+  if gt id ST_SHARED
+    ret 64
+  end
+  for g ulong 11
+    if stIn g id
+      beginByte = stFrom g id
+      printNum beginByte
+      say stDivide
+      printNum sub add beginByte stSpan g 1
+      say lf
+    end
+  end
+  ret 0
+end
+
+fn stImport dir view uchar * id ulong partial bool to int
+  data = new uchar ST_ROOM 0
+  n = stBytes id
+  if or eq n 0 gt n ST_ROOM
+    ret 64
+  end
+  p = ulong 0
+  if partial
+    if not stHeader id part data 0 ST_HEADER
+      ret 64
+    end
+    p = ST_HEADER
+  end
+  if ne readToEnd 0 part data p sub n p long sub n p
+    ret 61
+  end
+  r = stWrite dir id part data 0 n
+  if ne r 0
+    ret r
+  end
+  ret stList id
+end
+
+fn stPart arg ulong to ulong
+  if optIs arg stHeadCmd
+    ret ST_SHARED
+  end
+  if optIs arg stTokCmd
+    ret ST_TOKENIZER
+  end
+  id = optNum arg 4
+  if ge id ST_LAYERS
+    ret 7
+  end
+  ret id
+end
+
+fn stKit to int
+  dir = new uchar 4001 0
+  if and eq argcnt 4 optIs 2 stRangesCmd
+    ret stRanges stPart 3
+  end
+  if or lt argcnt 4 gt argcnt 5
+    ret 64
+  end
+  n = argread 3 dir 0 len dir
+  if or lt n 1 gt n 4000
+    ret 64
+  end
+  if and eq argcnt 4 optIs 2 stPackCmd
+    ret stPack part dir 0 ulong n
+  end
+  if and eq argcnt 4 optIs 2 stVerifyCmd
+    for i ulong 7
+      r = stCheckFile part dir 0 ulong n i
+      if ne r 0
+        ret r
+      end
+    end
+    ret 0
+  end
+  if ne argcnt 5
+    ret 64
+  end
+  id = stPart 4
+  if gt id ST_TOKENIZER
+    ret 64
+  end
+  if optIs 2 stVerifyCmd
+    ret stCheckFile part dir 0 ulong n id
+  end
+  if or optIs 2 stImportCmd optIs 2 stPartialCmd
+    ret stImport part dir 0 ulong n id optIs 2 stPartialCmd
+  end
+  ret 64
+end

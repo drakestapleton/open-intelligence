@@ -1,5 +1,5 @@
 note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-text wsHelp "  studio [PROFILE] [--port PORT] [--headless]  (loopback only, session key on first stdout line)\n  tray PROFILE  (independent desktop pause control)\n"
+text wsHelp "  studio [PROFILE] [--stories DIRECTORY] [--port PORT] [--headless]  (loopback only, session key on first stdout line)\n  tray PROFILE  (independent desktop pause control)\n"
 text wsPort "--port"
 text wsTray "tray"
 text wsHeadless "--headless"
@@ -113,10 +113,41 @@ fn wsRetry fd int key view uchar 128 cfg view uchar 128 status view uchar * mess
   uaFoot fd key 0
 end
 
+note A browser serializes every LF in a continuation as CR LF. Recover
+note exactly those line feeds before applying the byte and privacy limits.
+note Bare CR remains invalid. Other fields and JSON use their own decoders.
+fn wsOpening raw view uchar * p edit uchar 512 to ulong
+  i = ulong 0
+  n = ulong 0
+  while lt i len raw bound 1024
+    if ge n len p
+      ret weNil
+    end
+    if eq get raw i 13
+      i = add i 1
+      if ge i len raw
+        ret weNil
+      end
+      if ne get raw i 10
+        ret weNil
+      end
+    end
+    put p n get raw i
+    i = add i 1
+    n = add n 1
+  end
+  ret n
+end
+
 fn wsChat fd int key view uchar 128 cfg view uchar 128 b view uchar * to void
   p = new uchar 512 0
   j = new ulong 8 0
-  n = weParam b wsPrompt p
+  raw = new uchar 1024 0
+  n = weParam b wsPrompt raw
+  if le n len raw
+    n = wsOpening part raw 0 n p
+  end
+  ntWipe raw
   count = wpNumber b wsLength 64
   if or or eq n 0 gt n 512 or eq count 0 gt count 64
     ntWipe p
@@ -141,9 +172,30 @@ fn wsChat fd int key view uchar 128 cfg view uchar 128 b view uchar * to void
   put j 1 count
   put j 2 2
   put j 4 n
+  if swEnabled
+    put j 3 2
+  end
   rc = wcChat fd cfg j p part key 64 64
   ntWipe p
   if ne rc 0
+    if swEnabled
+      if eq rc 64
+        wsRetry fd key cfg whBad swTooLong
+        ret
+      end
+      if and eq rc 66 eq leRead cfg WC_DEST 8 0
+        wsRetry fd key cfg whDown swNeedPeer
+        ret
+      end
+      if or eq rc 61 eq rc 66
+        wsRetry fd key cfg whDown swReload
+        ret
+      end
+      if or eq rc 75 eq rc 76
+        wsRetry fd key cfg whDown swNoPeer
+        ret
+      end
+    end
     if eq rc 65
       wsRetry fd key cfg whNo wsRoute
     else
@@ -284,6 +336,15 @@ fn wsSetup cfg edit uchar 128 to int
     if optIs sub n 2 wsPort
       if not weSelect optNum sub n 1 65535
         ret 64
+      end
+      n = sub n 2
+    end
+  end
+  if ge n 4
+    if optIs sub n 2 swEnable
+      rc = swKit sub n 1
+      if ne rc 0
+        ret rc
       end
       n = sub n 2
     end

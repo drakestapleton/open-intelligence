@@ -1,0 +1,309 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note A request owns up to five disjoint spans and two channels per span.
+note Unassigned layers stay on the requester. Optional local replay loads
+note the remote spans too and checks every returned activation bit.
+global stOwner ulong 5
+global stPast ulong 5
+global stLive ulong 5
+global stDestinations uchar 1280
+global stAudit ulong 3
+text stPromote "warm standby promoted at position="
+text stReplays "remote steps matched local replay="
+text stCopies "remote steps matched warm standby="
+
+fn stPlanReset audit bool to void
+  stAccessReset
+  for i ulong ST_LAYERS
+    put stOwner i 0
+    put stPast i 0
+    put stLive i 0
+  end
+  for j ulong 1280
+    put stDestinations j 0
+  end
+  put stAudit 0 0
+  if audit
+    put stAudit 0 1
+  end
+  put stAudit 1 0
+  put stAudit 2 0
+end
+
+fn stCanPlace lo ulong hi ulong to bool
+  if or ge lo hi gt hi ST_LAYERS
+    ret false
+  end
+  if ne get stLive lo 0
+    ret and eq get stLive lo 1 eq get stPast lo hi
+  end
+  for i ulong sub hi lo bound 5
+    if ne get stOwner add lo i 0
+      ret false
+    end
+  end
+  ret true
+end
+
+fn stRouteConfig slot ulong cfg edit uchar 128 to void
+  for i ulong 128
+    put cfg i get stDestinations add mul slot 128 i
+  end
+end
+
+fn stPlace lo ulong hi ulong cfg view uchar 128 to bool
+  if not stCanPlace lo hi
+    ret false
+  end
+  if or not netPeer leRead cfg WC_DEST 8 not netPeer leRead cfg WC_BIND 8
+    ret false
+  end
+  previous = new uchar 128 0
+  for i ulong 10
+    stRouteConfig i previous
+    if eq leRead previous WC_BIND 8 leRead cfg WC_BIND 8
+      ret false
+    end
+    if eq leRead previous WC_DEST 8 leRead cfg WC_DEST 8
+      ret false
+    end
+  end
+  slot = mul lo 2
+  if ne get stLive lo 0
+    stRouteConfig slot previous
+    if same part previous WC_PEER 32 part cfg WC_PEER 32
+      ret false
+    end
+    slot = add slot 1
+    put stLive lo 3
+  else
+    put stLive lo 1
+    put stPast lo hi
+    for j ulong sub hi lo bound 5
+      put stOwner add lo j add lo 1
+    end
+  end
+  for t ulong 128
+    put stDestinations add mul slot 128 t get cfg t
+  end
+  ret true
+end
+
+fn stPlanCLI first ulong to bool
+  cfg = new uchar 128 0
+  key = new uchar 32 0
+  if ge first ulong argcnt
+    ret false
+  end
+  n = stAccessOption first sub ulong argcnt first
+  if or gt n 50 ne rem n 5 0
+    ret false
+  end
+  for i ulong div n 5 bound 10
+    index = add first mul i 5
+    if not optKey add index 2 key
+      ret false
+    end
+    copyTo cfg WC_PEER key
+    leWrite cfg WC_DEST 8 netOption add index 3
+    leWrite cfg WC_BIND 8 netOption add index 4
+    if not stPlace optNum index 4 optNum add index 1 5 cfg
+      ret false
+    end
+  end
+  ret true
+end
+
+fn stPrepare dir view uchar * to int
+  rc = stLoadHead dir
+  if ne rc 0
+    ret rc
+  end
+  for i ulong ST_LAYERS
+    if or eq get stOwner i 0 ne get stAudit 0 0
+      rc = stLoadLayer dir i
+      if ne rc 0
+        ret rc
+      end
+    end
+  end
+  ret 0
+end
+
+note The compiler distinguishes a fixed channel from a runtime slice.
+note Stage a single channel, including its evolving sequence number.
+fn stOpenSlot slot edit uchar * cfg view uchar 128 name view uchar * to int
+  chan = new uchar 448 0
+  rc = stRemoteOpen chan cfg name
+  copyTo slot 0 chan
+  ntWipe chan
+  ret rc
+end
+
+fn stCloseSlot slot edit uchar * to void
+  chan = new uchar 448 0
+  copyTo chan 0 slot
+  nrStop chan
+  ntWipe slot
+end
+
+fn stConnect channels edit uchar 4480 name view uchar * to int
+  cfg = new uchar 128 0
+  for i ulong 10
+    stRouteConfig i cfg
+    if eq leRead cfg WC_DEST 8 0
+      continue
+    end
+    if or eq len name 0 gt len name 40
+      ret 64
+    end
+    start = mul i NC_BYTES
+    rc = stOpenSlot part channels start NC_BYTES cfg name
+    if ne rc 0
+      ret rc
+    end
+    nrLog stStubLog ulong get channels add start 244
+    nrLog stModeLog ulong get channels add start 247
+    if eq i 4
+      put swOutput SW_CHIP ulong get channels add start 244
+      put swOutput SW_ENGINE ulong get channels add start 247
+    end
+  end
+  ret 0
+end
+
+fn stFinish channels edit uchar 4480 to void
+  for i ulong 10
+    stCloseSlot part channels mul i NC_BYTES NC_BYTES
+  end
+  if eq get stAccess 0 2
+    nzWipe
+  end
+  stClearSequence
+end
+
+fn stAgree x view f32 64 y view f32 64 to bool
+  for i ulong ST_WIDTH
+    if ne bitcast uint get x i bitcast uint get y i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn stAssign dst edit f32 64 src view f32 64 to void
+  for i ulong ST_WIDTH
+    put dst i get src i
+  end
+end
+
+fn stTryActive chan edit uchar 448 name view uchar * lo ulong pos ulong x edit f32 64 to int
+  if not ncCurrent chan name
+    ret 65
+  end
+  rc = stCall chan lo get stPast lo pos x
+  if not ncCurrent chan name
+    ret 65
+  end
+  ret rc
+end
+
+fn stTryPeer slot edit uchar * name view uchar * lo ulong pos ulong x edit f32 64 to int
+  chan = new uchar 448 0
+  copyTo chan 0 slot
+  rc = stTryActive chan name lo pos x
+  copyTo slot 0 chan
+  ntWipe chan
+  ret rc
+end
+
+note A standby receives the same prefill and all subsequent positions.
+note Disagreement is terminal. Only an observed pause or transport loss
+note permits promotion. Never retry on a fresh, empty KV cache.
+fn stPairRun pair edit uchar * name view uchar * lo ulong pos ulong x edit f32 64 to int
+  mask = get stLive lo
+  if eq mask 1
+    ret stTryPeer part pair 0 448 name lo pos x
+  end
+  if eq mask 2
+    ret stTryPeer part pair 448 448 name lo pos x
+  end
+  if ne mask 3
+    ret 61
+  end
+  alt = new f32 64 0.0f32
+  stAssign alt x
+  r = stTryPeer part pair 0 448 name lo pos x
+  if and ne r 0 and ne r 75 ne r 76
+    ret r
+  end
+  t = stTryPeer part pair 448 448 name lo pos alt
+  if ne t 0
+    if and eq r 0 or eq t 75 eq t 76
+      stCloseSlot part pair 448 448
+      put stLive lo 1
+      ret 0
+    end
+    ret t
+  end
+  if ne r 0
+    stCloseSlot part pair 0 448
+    put stLive lo 2
+    stAssign x alt
+    nrLog stPromote pos
+    ret 0
+  end
+  if not stAgree x alt
+    ret 79
+  end
+  put stAudit 2 add get stAudit 2 1
+  ret 0
+end
+
+fn stRemote channels edit uchar 4480 name view uchar * lo ulong pos ulong x edit f32 64 to int
+  expected = new f32 64 0.0f32
+  if ne get stAudit 0 0
+    stAssign expected x
+    rc = stRun lo get stPast lo pos expected
+    if ne rc 0
+      ret rc
+    end
+  end
+  r = stPairRun part channels mul lo 896 896 name lo pos x
+  if ne r 0
+    ret r
+  end
+  if ne get stAudit 0 0
+    if not stAgree expected x
+      ret 79
+    end
+    put stAudit 1 add get stAudit 1 1
+  end
+  ret 0
+end
+
+fn stForward channels edit uchar 4480 name view uchar * pos ulong token ulong scores edit f32 512 to int
+  x = new f32 64 0.0f32
+  if not stEmbed token x
+    ret 61
+  end
+  for layer ulong ST_LAYERS
+    owner = get stOwner layer
+    if eq owner 0
+      r = stRun layer add layer 1 pos x
+      if ne r 0
+        ret r
+      end
+    else
+      if eq owner add layer 1
+        t = stRemote channels name layer pos x
+        if ne t 0
+          ret t
+        end
+      end
+    end
+  end
+  if not stLogits x scores
+    ret 61
+  end
+  ret 0
+end

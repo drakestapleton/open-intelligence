@@ -1,0 +1,76 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+text stMaxErr "max absolute projection error in millionths (rounded up) "
+fn testProjection layer ulong g ulong a view f32 172 to f32
+  b = new f32 172 0.0f32
+  c = new f32 172 0.0f32
+  n = stRows g
+  m = stCols g
+  stScalar layer g part a 0 m part b 0 n
+  if not stProject layer g part a 0 m part c 0 n
+    ret 1.0f32
+  end
+  peak = 0.0f32
+  for j ulong n bound 172
+    d = stAbs sub get b j get c j
+    if gt d peak
+      peak = d
+    end
+  end
+  ret peak
+end
+
+fn main to int
+  a = new f32 172 0.0f32
+  b = new f32 172 0.0f32
+  name = new uchar 4096 0
+  count = argread 1 name 0 len name
+  if or le count 0 gt count 4000
+    ret 64
+  end
+  if not tileInit 7
+    ret 61
+  end
+  stReset ST_TILED
+  if or ne stLevel 0.25f32 0 ne stLevel 0.75f32 2
+    ret 62
+  end
+  if or ne stLevel 3.5f32 6 ne stLevel 5.0f32 6
+    ret 62
+  end
+  if stProject 0 2 part a 0 64 part b 0 64
+    ret 63
+  end
+  peak = 0.0f32
+  for i ulong 172
+    put a i mul sub f32 rem mul i 73 257 128.0f32 0.0078125f32
+  end
+  for layer ulong ST_LAYERS
+    rc = stLoadLayer part name 0 ulong count layer
+    if ne rc 0
+      ret rc
+    end
+    for k ulong 8
+      g = add k 2
+      if eq g 6
+        continue
+      end
+      d = testProjection layer g a
+      if gt d peak
+        peak = d
+      end
+    end
+  end
+  if or stProject 4 9 a b stProject 3 6 a b
+    ret 68
+  end
+  if or ne get stWork 1 mul mul ST_LAYERS ST_BLOCKS ST_PAIRS ne get stWork 2 0
+    ret 69
+  end
+  say stMaxErr
+  printNum add 1 ulong mul peak 1000000.0f32
+  say lf
+  if or le peak 0.0f32 gt peak 0.001f32
+    ret 70
+  end
+  ret 0
+end

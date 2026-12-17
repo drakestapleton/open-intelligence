@@ -1,0 +1,303 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note The tile compiler implements two weighted 16 x 16 MXFP4 experts.
+note Represent each trained matrix as three ordered pairs of residuals.
+note Double each E8M0 scale and mix at one half to sum both experts.
+note Zero padding exists only inside the last tile of a width-172 matrix.
+const ST_PAIRS ulong 3
+const ST_BLOCKS ulong 180
+const ST_TILE_STEP ulong 207360
+const ST_RAW_STEP ulong 45440
+global stTiles uchar 1036800
+global stWeights f32 227200
+global stStart ulong 55
+global stActive ulong 5
+global stSteps ulong 5
+global stWork ulong 3
+const ST_TILED ulong 0
+const ST_FLOAT ulong 1
+
+fn stCeil n ulong to ulong
+  ret shr add n 15 4
+end
+
+fn stAbs x f32 to f32
+  ret bitcast f32 and bitcast uint x 0x7fffffff
+end
+
+note The seven midpoints are dyadic. Ties choose the even mantissa.
+fn stLevel x f32 to uchar
+  if le x 0.25f32
+    ret 0
+  end
+  if lt x 0.75f32
+    ret 1
+  end
+  if le x 1.25f32
+    ret 2
+  end
+  if lt x 1.75f32
+    ret 3
+  end
+  if le x 2.5f32
+    ret 4
+  end
+  if lt x 3.5f32
+    ret 5
+  end
+  if le x 5.0f32
+    ret 6
+  end
+  ret 7
+end
+
+fn stExponent row view f32 16 to uchar
+  peak = 0.0f32
+  for i ulong 16
+    a = stAbs get row i
+    if gt a peak
+      peak = a
+    end
+  end
+  expBits = uchar shr bitcast uint peak 23
+  if le expBits 3
+    ret 1
+  end
+  e = sub expBits 2
+  if gt peak mul 6.0f32 tileScale e
+    e = add e 1
+  end
+  ret e
+end
+
+fn stExpert row edit f32 16 start ulong to bool
+  e = stExponent row
+  if ge e 254
+    ret false
+  end
+  scale = tileScale e
+  put stTiles add start 8 add e 1
+  for j ulong 8
+    pair = uchar 0
+    for k ulong 2
+      i = add mul j 2 k
+      x = get row i
+      code = stLevel div stAbs x scale
+      if lt x 0.0f32
+        code = or code 8
+      end
+      pair = or pair shl code uchar mul k 4
+      put row i sub x mul scale bitcast f32 get tile4 ulong code
+    end
+    put stTiles add start j pair
+  end
+  ret true
+end
+
+fn stRawBase layer ulong g ulong to ulong
+  ret add mul layer ST_RAW_STEP shr stOffset g layer 2
+end
+
+fn stIndex layer ulong g ulong to ulong
+  ret add mul layer 11 g
+end
+
+fn stBlock layer ulong g ulong r ulong c ulong p ulong to bool
+  row = new f32 16 0.0f32
+  n = stRows g
+  m = stCols g
+  base = stRawBase layer g
+  for i ulong 16
+    a = add r i
+    for j ulong 16
+      b = add c j
+      value = 0.0f32
+      if and lt a n lt b m
+        value = get stWeights add base add mul a m b
+      end
+      put row j value
+    end
+    for k ulong ST_PAIRS
+      start = add p add mul k 384 mul i 24
+      if not stExpert row start
+        ret false
+      end
+      if not stExpert row add start 12
+        ret false
+      end
+    end
+  end
+  ret true
+end
+
+fn stPackLayer layer ulong to bool
+  p = mul layer ST_TILE_STEP
+  limit = add p ST_TILE_STEP
+  for i ulong 8
+    g = add i 2
+    if eq g 6
+      continue
+    end
+    put stStart stIndex layer g p
+    for r ulong stCeil stRows g bound 11
+      for c ulong stCeil stCols g bound 11
+        if gt add p mul ST_PAIRS 384 limit
+          ret false
+        end
+        if not stBlock layer g mul r 16 mul c 16 p
+          ret false
+        end
+        p = add p mul ST_PAIRS 384
+      end
+    end
+  end
+  ret eq p limit
+end
+
+fn stReset mode ulong to void
+  put stWork 0 mode
+  put stWork 1 0
+  put stWork 2 0
+  for i ulong ST_LAYERS
+    put stActive i 0
+    put stSteps i 0
+  end
+end
+
+fn stLoadLayer dir view uchar * layer ulong to int
+  buf = new uchar ST_ROOM 0
+  if or ge layer ST_LAYERS eq get tileInfo 2 0
+    ret 64
+  end
+  put stActive layer 0
+  put stSteps layer 0
+  if ne stBytes layer add ST_HEADER mul 4 ST_RAW_STEP
+    ret 61
+  end
+  rc = stRead dir layer part buf 0 stBytes layer
+  if ne rc 0
+    ret rc
+  end
+  for i ulong ST_RAW_STEP
+    v = fpGet buf add ST_HEADER mul i 4
+    if not fpFinite v
+      ret 61
+    end
+    put stWeights add mul layer ST_RAW_STEP i v
+  end
+  if eq get stWork 0 ST_TILED
+    if not stPackLayer layer
+      ret 61
+    end
+  end
+  put stActive layer 1
+  ret 0
+end
+
+fn stDot start ulong x view f32 * to f32
+  sum = 0.0f32
+  for j ulong len x bound 172
+    sum = add sum mul get stWeights add start j get x j
+  end
+  ret sum
+end
+
+fn stScalar layer ulong g ulong x view f32 * y edit f32 * to void
+  base = stRawBase layer g
+  m = stCols g
+  for i ulong stRows g bound 172
+    put y i stDot add base mul i m x
+  end
+end
+
+fn stDispatch p ulong x view f32 16 y edit f32 16 to bool
+  if stInterrupt
+    ret false
+  end
+  rows = new uchar 384 0
+  for i ulong 384
+    put rows i get stTiles add p i
+  end
+  if eq get tileInfo 0 7
+    tinyRef rows x y 0.5f32
+  else
+    if not programRun rows x y 0.5f32
+      ret false
+    end
+    put stWork 2 add get stWork 2 1
+  end
+  put stWork 1 add get stWork 1 1
+  ret true
+end
+
+fn stInputBlock x view f32 * c ulong input edit f32 16 to void
+  for j ulong 16
+    a = add mul c 16 j
+    value = 0.0f32
+    if lt a len x
+      value = get x a
+    end
+    put input j value
+  end
+end
+
+fn stSumBlock y edit f32 * r ulong output view f32 16 to void
+  for t ulong 16
+    b = add mul r 16 t
+    if lt b len y
+      put y b add get y b get output t
+    end
+  end
+end
+
+fn stTiledRow start ulong x view f32 * y edit f32 * r ulong to bool
+  p = start
+  input = new f32 16 0.0f32
+  output = new f32 16 0.0f32
+  for c ulong stCeil len x bound 11
+    stInputBlock x c input
+    for k ulong ST_PAIRS
+      if not stDispatch p input output
+        ret false
+      end
+      stSumBlock y r output
+      p = add p 384
+    end
+  end
+  ret true
+end
+
+fn stTiled layer ulong g ulong x view f32 * y edit f32 * to bool
+  p = get stStart stIndex layer g
+  for i ulong len y bound 172
+    put y i 0.0f32
+  end
+  for r ulong stCeil len y bound 11
+    if not stTiledRow p x y r
+      ret false
+    end
+    p = add p mul stCeil len x mul ST_PAIRS 384
+  end
+  ret true
+end
+
+fn stProject layer ulong g ulong x view f32 * y edit f32 * to bool
+  if or ge layer ST_LAYERS or lt g 2 or eq g 6 gt g 9
+    ret false
+  end
+  if or eq get stActive layer 0 or ne len x stCols g ne len y stRows g
+    ret false
+  end
+  if eq get stWork 0 ST_FLOAT
+    stScalar layer g x y
+  else
+    if not stTiled layer g x y
+      ret false
+    end
+  end
+  for i ulong len y bound 172
+    if not fpFinite get y i
+      ret false
+    end
+  end
+  ret true
+end

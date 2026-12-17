@@ -60,7 +60,11 @@ fn waApiRequest fd int cfg view uchar 128 h view ulong 16 path view uchar * b vi
   if eq get h 0 0
     if same path waModels
       whReply fd whOk whData
-      whWrite fd wiModels
+      if swEnabled
+        whWrite fd swModels
+      else
+        whWrite fd wiModels
+      end
     else
       whError fd whMissing whAbsent
     end
@@ -77,6 +81,10 @@ fn waApiRequest fd int cfg view uchar 128 h view ulong 16 path view uchar * b vi
   end
   rc = wcChat fd cfg j p waNoGrant
   ntWipe p
+  if eq rc 64
+    whError fd whBad whReject
+    ret
+  end
   if eq rc 65
     whError fd whNo whPolicy
   else
