@@ -3,15 +3,34 @@ note Linked only in the separate local test executable. All aliases are
 note private synthetic profile names. The release has no injectable path.
 text testMouse "mouse"
 text testBattery "battery"
+text testCharged "charged"
+text testStationary "desktop"
+text testNoReading "unavailable"
 text testHeavy "heavy"
 text testHeat "thermal"
 text testWrong "wrong"
 text testStart "injected at ns="
 fn igInputs name view uchar * seq ulong values edit ulong 4 to bool
+  note Activity samples do not correspond to an in-flight position.
+  if and eq seq 0 same name testNoReading
+    ret false
+  end
   put values 0 120000
   put values 1 100
   put values 2 7
   put values 3 0
+  if eq seq 0
+    if same name testBattery
+      put values 1 20
+    end
+    if same name testCharged
+      put values 1 21
+    end
+    if same name testStationary
+      put values 1 101
+    end
+    ret true
+  end
   if same name testBattery
     put values 1 21
   end

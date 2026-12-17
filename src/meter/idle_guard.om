@@ -31,6 +31,10 @@ fn igDefault values view ulong 4 to ulong
   ret 1
 end
 
+fn igBatteryLow percent ulong to bool
+  ret le percent IG_BATTERY_FLOOR
+end
+
 fn igEvaluate values view ulong 4 role ulong needsGpu bool to ulong
   idle = get values 0
   battery = get values 1
@@ -45,7 +49,7 @@ fn igEvaluate values view ulong 4 role ulong needsGpu bool to ulong
   if ge heat 2
     ret 4
   end
-  if le battery IG_BATTERY_FLOOR
+  if igBatteryLow battery
     ret 2
   end
   if and le gpu 100 ge gpu IG_GPU_BUSY

@@ -75,6 +75,7 @@ case "$stage" in
         test "$rc" = 61
       fi
     done
+    timeout -k 4 58 tests/studio.sh "$d/guard-fixture" guard
     if [ -n "${EV:-}" ]; then scripts/replay.sh ledger; else echo 'NOT_RUN ledger proof replay requires EV'; fi
     echo "PASS $arch contribution controls" ;;
 esac

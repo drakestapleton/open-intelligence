@@ -39,8 +39,12 @@ text ucInfo "</div><dl><dt>Processor</dt><dd>"
 text ucInfo2 "</dd><dt>Route</dt><dd>"
 text ucInfo3 "</dd><dt>Profile</dt><dd>"
 text ucInfo4 "</dd></dl>"
-text ucPaused "Paused"
-text ucManual "Sharing allowed"
+text ucPaused "Paused by you"
+text ucAuto "Automatic"
+text ucLow "Paused · battery"
+text ucUnreadable "Check failed"
+text ucCharge "</dd><dt>Battery</dt><dd>"
+text ucPercent "%"
 text ucActive "Local"
 text ucWorker "Split"
 text ucEmpty "None"
@@ -178,18 +182,38 @@ end
 
 fn ucHere fd int key view uchar 128 cfg view uchar 128 to void
   n = ulong get cfg 0
+  note Take a local snapshot only for an active profile. Sequence zero
+  note never advances, authorizes or caches a worker admission.
+  level = ulong 102
+  readings = new ulong 4 0
   whWrite fd ucDeviceCard
   if eq n 0
     uaPill fd uaBadge ucActive
   else
+    put readings 1 level
+    measured = igInputs part cfg 1 n 0 readings
+    level = get readings 1
     if igHeld part cfg 1 n
       uaPill fd uaPending ucPaused
     else
-      uaPill fd uaBadge ucManual
+      if igBatteryLow level
+        uaPill fd uaPending ucLow
+      else
+        if or not measured gt level 101
+          uaPill fd uaPending ucUnreadable
+        else
+          uaPill fd uaBadge ucAuto
+        end
+      end
     end
   end
   whWrite fd ucInfo
   ucChip fd tileLocalId
+  if le level 100
+    whWrite fd ucCharge
+    whNum fd level
+    whWrite fd ucPercent
+  end
   whWrite fd ucInfo2
   if eq leRead cfg WC_DEST 8 0
     whWrite fd ucOnly

@@ -2,6 +2,7 @@
 # Host QA only. All application behavior runs inside the assembled binary.
 set -eu
 case "$1" in /*) bin=$1 ;; *) bin="$PWD/$1" ;; esac
+suite=${2:-studio}
 umask 077
 dir=$(mktemp -d "${TMPDIR:-/tmp}/oi-studio.XXXXXXXX")
 port=${OI_STUDIO_QA_PORT:-18180}
@@ -59,6 +60,33 @@ done
 grep -Fq "Studio is listening on $base" server.log
 grep -Eq '^[a-f0-9]{64}$' private
 sed 's/^/Authorization: Bearer /' private > auth
+if test "$suite" = guard;then
+  # Only the guard fixture recognizes these profiles as sensor inputs.
+  form 200 first /create 'name=battery'
+  form 200 floor.html /activity 'active=battery'
+  grep -Fq '<dt>Battery</dt><dd>20%</dd>' floor.html
+  grep -Fq '>Paused · battery</span>' floor.html
+  form 200 hold /pause 'active=battery'
+  form 200 manual.html /activity 'active=battery'
+  grep -Fq '>Paused by you</span>' manual.html
+  form 200 release /resume 'active=battery'
+  form 200 still-low.html /activity 'active=battery'
+  grep -Fq '>Paused · battery</span>' still-low.html
+  test ! -f battery.1.hold
+  form 200 second /create 'name=charged'
+  form 200 above.html /activity 'active=charged'
+  grep -Fq '<dt>Battery</dt><dd>21%</dd>' above.html
+  grep -Fq '>Automatic</span>' above.html
+  form 200 third /create 'name=desktop'
+  form 200 desktop.html /activity 'active=desktop'
+  if grep -Fq '<dt>Battery</dt>' desktop.html;then exit 61;fi
+  form 200 fourth /create 'name=unavailable'
+  form 200 unreadable.html /activity 'active=unavailable'
+  grep -Fq '>Check failed</span>' unreadable.html
+  if grep -Fq '<dt>Battery</dt>' unreadable.html;then exit 61;fi
+  echo 'PASS Activity battery pause at 20, manual precedence, 21, desktop and missing readings'
+  exit 0
+fi
 printf 'access=%s' "$(cat private)" > sign
 request 200 sign-in.html /
 grep -Fq "<code>127.0.0.1:$port</code>" sign-in.html
@@ -155,6 +183,8 @@ run show owner |grep 'epoch=1 policy=36'
 form 409 exists /create 'name=owner'
 form 200 held.html /pause 'active=owner'
 test -f owner.1.hold
+page held-activity.html /activity
+grep -Fq '>Paused by you</span>' held-activity.html
 form 200 resumed.html /resume 'active=owner'
 test ! -e owner.1.hold
 form 200 meter.html /toggle 'active=owner&epoch=1&flag=2'
@@ -183,6 +213,7 @@ form 200 revoked.html /revoke "active=owner&epoch=6&key=$node"
 run show owner |grep 'epoch=7 policy=58 .*revoked=1'
 form 403 refused /invite "active=owner&epoch=7&key=$node"
 page activity.html /activity
+if grep -Eq 'Paused by you|Sharing allowed' activity.html;then exit 61;fi
 grep -q 'Credit meter' activity.html
 grep -Fq 'Sharing pauses at 20% battery or less.' activity.html
 form 200 activity-light.html /theme 'theme=1&section=2'
