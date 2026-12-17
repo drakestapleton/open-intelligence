@@ -21,3 +21,5 @@ OpenAI Codex recorded the M4 clean builds, live contribution and pause, independ
 Drake Stapleton chose the AIEN network page and its tesseract for Studio. OpenAI Codex adapted that work, built the native desktop controls, local HTTP service, streaming API, verification view, pool editor and tests, extended the compact x86 emitter and wrote the Studio proof graph. [Studio credits](docs/STUDIO.md#credits) identify the AienOS originals.
 
 OpenAI Codex checked the rendered result on phone and desktop layouts and kept the navigation, sharing controls and chosen output length available on the next run.
+
+OpenAI Codex separated device fingerprints from contribution counts in the Activity view and added a check for the rendered account row.

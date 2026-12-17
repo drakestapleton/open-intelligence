@@ -126,7 +126,8 @@ peer=
 run credits owner "$key" |grep -q '^credits=1 verified=1 bad=0 audits=1 quarantined=0 settled=1 pending=0$'
 submit 200 ledger /activity 'active=owner'
 grep -q '<output class="stat">1</output>' ledger
-grep -Fq '1 verified job · 1 credit · 1 replay<' ledger
+grep -Fq "<code>$(printf %s "$key" |cut -c1-16)</code>" ledger
+grep -Fq '<small>1 verified job · 1 credit · 1 replay</small>' ledger
 grep -q '1 of 3 probation runs' ledger
 step=torn
 mv owner.2.omdn complete

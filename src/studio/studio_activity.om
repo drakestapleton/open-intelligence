@@ -32,14 +32,14 @@ fn uvAccount fd int i ulong to void
   n = get ldCounters add idx 1
   whWrite fd upMemberRow
   whWrite fd uaRow
-  whWrite fd uaNote
+  whWrite fd uaNum
   whHex fd part ldKeys mul i 32 8
-  whWrite fd uaSmallEnd
+  whWrite fd uaNumEnd
   if ldDenied idx
     uaPill fd uaPending uvStrike
   end
   whWrite fd uaEndBox
-  whWrite fd uaNum
+  whWrite fd uaNote
   whNum fd n
   if eq n 1
     whWrite fd uvJob
@@ -60,7 +60,7 @@ fn uvAccount fd int i ulong to void
   else
     whWrite fd uvAudited
   end
-  whWrite fd uaNumEnd
+  whWrite fd uaSmallEnd
   whWrite fd uvTrack
   for k ulong 3
     if lt k n
