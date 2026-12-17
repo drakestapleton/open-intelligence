@@ -96,7 +96,7 @@ grep -q 'Resume rotation' chat.html
 grep -q 'url(/stone.webp)' studio.css
 grep -oE 'name="grant" value="[0-9a-f]{64}"' chat.html|head -1|cut -d'"' -f4|tr -d '\n' >grant
 grep -Eq '^[0-9a-f]{64}$' grant
-if grep -Fq "$(cat private)" chat.html;then exit 1;fi
+if grep -Fq -f private chat.html;then exit 1;fi
 printf 'grant=%s' "$(cat grant)" >browser
 page new.html /pools
 grep -q 'Create a pool' new.html
@@ -125,7 +125,19 @@ request 409 no-placement /chat -H "Origin: $base" --data-binary @browser -d 'act
 request 409 repeated /chat -H "Origin: $base" --data-binary @browser -d "active=&placement=$placement&placement=$placement&prompt=Hello&length=12"
 request 200 output.html /chat -H "Origin: $base" --data-binary @browser -d "active=&placement=$placement&prompt=Hello&length=12"
 grep -q '0 ULP' output.html
+grep -q 'aria-label="Studio"' output.html
+grep -q 'action="/logout"' output.html
+grep -q 'action="/activity"' output.html
+grep -q 'value="12" selected>12 tokens' output.html
+if grep -Fq -f private output.html;then exit 1;fi
 grep -q 'verified output positions=12' server.log
+request 200 single.html /chat -H "Origin: $base" --data-binary @browser -d "active=&placement=$placement&prompt=Hello&length=1"
+grep -q '1 token · ' single.html
+grep -q 'value="1" selected>1 token<' single.html
+request 200 longer.html /chat -H "Origin: $base" --data-binary @browser -d "active=&placement=$placement&prompt=Hello&length=32"
+grep -q 'value="32" selected>32 tokens<' longer.html
+test "$(grep -oE '<option value="[0-9]+" selected>[0-9]+ tokens' longer.html|wc -l)" -eq 1
+grep -oE 'name="grant" value="[0-9a-f]{64}"' longer.html |cut -d'"' -f4 |sort -u |tr -d '\n' |cmp grant -
 request 403 denied.html /chat -H "Origin: $base" --data-binary @browser -d "active=&placement=$placement&prompt=%2Essh%2Fid_ed25519&length=4"
 grep -q 'Nothing was sent to a worker' denied.html
 grep -q 'name="prompt"' denied.html
@@ -134,7 +146,8 @@ form 409 moved.html /chat 'active=other&prompt=Hello&length=4'
 grep -q 'The active profile changed' moved.html
 form 400 long.html /chat 'active=&prompt=Hello&length=65'
 grep -q 'up to 512 bytes' long.html
-test "$(grep -c 'verified output positions=' server.log)" -eq 3
+grep '^verified output positions=' server.log |cut -d= -f2 >positions
+printf '12\n12\n12\n1\n32\n' |cmp positions -
 echo 'PASS real HTTP stream, role, 12 token deltas, usage and terminal record, exact single reply'
 form 400 path /create 'name=..%2Fbad'
 request 200 owner.html /create -H "Origin: $base" --data-binary @browser -d name=owner

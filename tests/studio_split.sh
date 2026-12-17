@@ -101,6 +101,8 @@ wait "$peer"
 peer=
 grep -q 'local/0-1 peer/2 local/3' headers
 grep -q 'Intel Xe2 · simulation' view
+grep -q 'action="/pause"' view
+grep -q 'action="/pools"' view
 grep -q '0 ULP' view
 grep -q 'completed positions=12' stage2.log
 grep -oE '<span> *t[0-9]+</span>' view|sed -E 's@</?span>@@g;s/^ *//'|awk '{if(NR>1)printf " ";printf "%s",$0}END{printf "\n"}' >observed
@@ -124,6 +126,7 @@ peer=
 run credits owner "$key" |grep -q '^credits=1 verified=1 bad=0 audits=1 quarantined=0 settled=1 pending=0$'
 submit 200 ledger /activity 'active=owner'
 grep -q '<output class="stat">1</output>' ledger
+grep -Fq '1 verified job · 1 credit · 1 replay<' ledger
 grep -q '1 of 3 probation runs' ledger
 step=torn
 mv owner.2.omdn complete

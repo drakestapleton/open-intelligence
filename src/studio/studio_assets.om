@@ -35,7 +35,6 @@ text uaButton "<button>"
 text uaButtonA "<button aria-current=\"page\">"
 text uaButtonO "<button class=\"outline\">"
 text uaButtonP "<button class=\"primary\">"
-text uaButtonL "<button class=\"link\">"
 text uaButtonD "<button class=\"danger\">"
 text uaNav "<nav aria-label=\"Studio\">"
 text uaTools "</nav><div class=\"tools\">"
@@ -82,7 +81,6 @@ text uaSmallEnd "</small>"
 text uaName "<label>Profile name<input name=\"name\" required pattern=\"[A-Za-z0-9_\\-]{1,40}\" maxlength=\"40\" placeholder=\"e.g. workshop\" spellcheck=\"false\" autocapitalize=\"none\"></label>"
 
 global uaSkin ulong 1
-global uaInChat ulong 1
 
 fn uaAsset fd int path view uchar * to bool
   if same path uaImage

@@ -87,12 +87,9 @@ fn wiBeginReply fd int s edit ulong 16 to void
     wiPreamble fd s
     whWrite fd wiRole
   end
-  if eq get s 2 2
-    ucStart fd s
-  end
 end
 
-fn wiEmit fd int s edit ulong 16 tokens edit uchar 64 token ulong to void
+fn wiEmit fd int s edit ulong 16 tokens edit uchar 64 token ulong cfg view uchar 128 grant view uchar * to void
   pos = get s 0
   put tokens pos uchar token
   put s 0 add pos 1
@@ -101,6 +98,9 @@ fn wiEmit fd int s edit ulong 16 tokens edit uchar 64 token ulong to void
   end
   if eq pos 0
     wiBeginReply fd s
+    if eq get s 2 2
+      ucStart fd s cfg grant
+    end
   end
   if eq get s 2 1
     wiPreamble fd s

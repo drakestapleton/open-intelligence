@@ -3,7 +3,11 @@ text ucLead "<p class=\"lead\">Run a sample through four layers. The test model 
 text ucSolo "<small>All four layers run on this computer.</small>"
 text ucPolicy "<small>Worker <code>"
 text ucKnows "</code> can read the activations for layer 2.</small>"
-text ucInput "<div class=\"composer\"><label class=\"sr\" for=\"prompt\">Prompt</label><input id=\"prompt\" name=\"prompt\" required maxlength=\"512\" placeholder=\"Enter a short prompt\" autocomplete=\"off\"><div class=\"between\"><span class=\"model\">oi-tiny-1</span><select aria-label=\"Output length\" name=\"length\"><option value=\"4\">4 tokens</option><option value=\"12\" selected>12 tokens</option><option value=\"32\">32 tokens</option><option value=\"64\">64 tokens</option></select><button class=\"primary\">Run <span aria-hidden=\"true\">→</span></button></div></div></form>"
+text ucInput "<div class=\"composer\"><label class=\"sr\" for=\"prompt\">Prompt</label><input id=\"prompt\" name=\"prompt\" required maxlength=\"512\" placeholder=\"Enter a short prompt\" autocomplete=\"off\"><div class=\"between\"><span class=\"model\">oi-tiny-1</span><select aria-label=\"Output length\" name=\"length\">"
+text ucSend "</select><button class=\"primary\">Run <span aria-hidden=\"true\">→</span></button></div></div></form>"
+text ucPlural " tokens"
+text ucOne " token"
+text ucSep " · "
 text ucCaption "<div class=\"map\"><span class=\"sr\">Tile pipeline</span>"
 text ucStageHead "<ol class=\"legs\" aria-label=\"Layer placement\">"
 text ucStep "<li><span>"
@@ -26,12 +30,9 @@ text ucDevice " · device"
 text ucSim " · simulation"
 text ucStatusHeader "<div class=\"intro result\"><div class=\"eyebrow\">oi-tiny-1</div><h1>Test <em>output.</em></h1><div class=\"output\" aria-live=\"polite\">"
 text ucStreamEnd "</div><div class=\"check\"><strong>0 ULP</strong><output>"
-text ucUnits " tokens · "
 text ucTimeEnd " ms</output></div><p class=\"sub\">All 32 scores matched the reference at every step.</p>"
 text ucReason "</div><p class=\"warn\" role=\"alert\">The worker stopped. These are the verified tokens so far.</p>"
-text ucBack "Back to Studio"
 text ucResults "<div class=\"spread running\">"
-text ucRepeat "<div class=\"line\">"
 text ucOnly "This computer"
 text ucDeviceCard "<section class=\"si-card\"><div class=\"between\"><h2>This computer</h2>"
 text ucInfo "</div><dl><dt>Processor</dt><dd>"
@@ -107,7 +108,28 @@ fn ucMap fd int remote bool id ulong mode ulong to void
   whWrite fd uaEndBox
 end
 
-fn ucComposer fd int key view uchar 128 cfg view uchar 128 to void
+fn ucLength fd int n ulong to void
+  whNum fd n
+  if eq n 1
+    whWrite fd ucOne
+  else
+    whWrite fd ucPlural
+  end
+end
+
+fn ucChoice fd int n ulong count ulong to void
+  whWrite fd uaOption
+  whNum fd n
+  if eq n count
+    whWrite fd uaSelected
+  else
+    whWrite fd uaEnd
+  end
+  ucLength fd n
+  whWrite fd uaOptionEnd
+end
+
+fn ucComposer fd int key view uchar 128 cfg view uchar 128 count ulong to void
   digest = new uchar 32 0
   wpPlacementHash cfg digest
   uaBound fd wpChat key cfg 0
@@ -115,6 +137,14 @@ fn ucComposer fd int key view uchar 128 cfg view uchar 128 to void
   whHex fd digest
   whWrite fd uaEnd
   whWrite fd ucInput
+  ucChoice fd 4 count
+  ucChoice fd 12 count
+  ucChoice fd 32 count
+  ucChoice fd 64 count
+  if not or or eq count 4 eq count 12 or eq count 32 eq count 64
+    ucChoice fd count count
+  end
+  whWrite fd ucSend
   if ne leRead cfg WC_DEST 8 0
     whWrite fd ucPolicy
     whHex fd part cfg WC_PEER 8
@@ -157,7 +187,7 @@ fn ucShow fd int key view uchar 128 cfg view uchar 128 to void
   remote = ne leRead cfg WC_DEST 8 0
   whWrite fd ucStartHero
   whWrite fd ucLead
-  ucComposer fd key cfg
+  ucComposer fd key cfg 12
   if not remote
     whWrite fd ucSolo
   end
@@ -166,11 +196,12 @@ fn ucShow fd int key view uchar 128 cfg view uchar 128 to void
   whWrite fd uaEndBox
 end
 
-fn ucStart fd int s view ulong 16 to void
-  put uaInChat 0 1
-  uaBegin fd
-  whWrite fd uaGate
-  whWrite fd uaMain
+fn ucStart fd int s view ulong 16 cfg view uchar 128 grant view uchar * to void
+  note The streamed page uses only the browser grant, never the startup key.
+  form = new uchar 128 0
+  copyTo form 64 grant
+  uaHead fd form cfg 0
+  ntWipe form
   whWrite fd ucResults
   ucMap fd eq get s 6 1 get s 8 get s 9
   whWrite fd ucStatusHeader
@@ -178,22 +209,15 @@ end
 
 fn ucFinish fd int s view ulong 16 to void
   whWrite fd ucStreamEnd
-  whNum fd get s 0
-  whWrite fd ucUnits
+  ucLength fd get s 0
+  whWrite fd ucSep
   whNum fd sub netNow get s 11
   whWrite fd ucTimeEnd
 end
 
-fn ucAfter fd int key view uchar 128 cfg view uchar 128 to void
-  ucComposer fd key cfg
-  whWrite fd ucRepeat
-  uaOpen fd waHome key
-  uaAction fd uaButtonL ucBack
-  uaOpen fd uaPools key
-  uaAction fd uaButtonL ucUse
-  whWrite fd uaEndBox
+fn ucAfter fd int key view uchar 128 cfg view uchar 128 count ulong to void
+  ucComposer fd key cfg count
   whWrite fd uaEndBox
   whWrite fd uaEndBox
   uaFoot fd key 0
-  put uaInChat 0 0
 end

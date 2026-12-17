@@ -12,8 +12,11 @@ text uvEarners "</dd><dt>Accounts</dt><dd>"
 text uvZero "<p>There is no work recorded yet. Sponsor a verified job to give the first credit.</p>"
 text uvSummary "<small>Each paid job is worth one credit in this pool. The balance excludes pending reservations.</small>"
 text uvAccountCard "<section class=\"si-card\"><h2>Contributions</h2>"
+text uvJob " verified job · "
 text uvTotalPaid " verified jobs · "
-text uvCredit " available · "
+text uvUnit " credit · "
+text uvCredit " credits · "
+text uvReplay " replay"
 text uvAudited " replays"
 text uvStrike "Quarantined"
 text uvTrack "<div class=\"track\" aria-hidden=\"true\">"
@@ -29,20 +32,34 @@ fn uvAccount fd int i ulong to void
   n = get ldCounters add idx 1
   whWrite fd upMemberRow
   whWrite fd uaRow
-  whWrite fd uaNum
+  whWrite fd uaNote
   whHex fd part ldKeys mul i 32 8
-  whWrite fd uaNumEnd
+  whWrite fd uaSmallEnd
   if ldDenied idx
     uaPill fd uaPending uvStrike
   end
   whWrite fd uaEndBox
   whWrite fd uaNum
   whNum fd n
-  whWrite fd uvTotalPaid
-  whNum fd get ldCounters idx
-  whWrite fd uvCredit
-  whNum fd get ldCounters add idx 3
-  whWrite fd uvAudited
+  if eq n 1
+    whWrite fd uvJob
+  else
+    whWrite fd uvTotalPaid
+  end
+  credits = get ldCounters idx
+  whNum fd credits
+  if eq credits 1
+    whWrite fd uvUnit
+  else
+    whWrite fd uvCredit
+  end
+  checked = get ldCounters add idx 3
+  whNum fd checked
+  if eq checked 1
+    whWrite fd uvReplay
+  else
+    whWrite fd uvAudited
+  end
   whWrite fd uaNumEnd
   whWrite fd uvTrack
   for k ulong 3

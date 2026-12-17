@@ -140,8 +140,8 @@ fn wsChat fd int key view uchar 128 cfg view uchar 128 b view uchar * to void
   end
   put j 1 count
   put j 2 2
-  put uaInChat 0 0
-  rc = wcChat fd cfg j part p 0 n
+  put j 4 n
+  rc = wcChat fd cfg j p part key 64 64
   ntWipe p
   if ne rc 0
     if eq rc 65
@@ -151,9 +151,7 @@ fn wsChat fd int key view uchar 128 cfg view uchar 128 b view uchar * to void
     end
     ret
   end
-  if ne get uaInChat 0 0
-    ucAfter fd key cfg
-  end
+  ucAfter fd key cfg count
 end
 
 fn wsKnown path view uchar * to bool

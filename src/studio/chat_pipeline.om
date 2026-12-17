@@ -83,14 +83,14 @@ fn wcReference w view uchar * truth edit uchar 8192 s view ulong 16 to int
   ret 0
 end
 
-fn wcPart chan edit uchar 448 w view uchar * pos ulong x edit f32 16 name view uchar * to int
+fn wcPart chan edit uchar 448 w view uchar * pos ulong x edit f32 16 cfg view uchar 128 to int
   standby = new uchar 448 0
   if ne get chan 246 0
-    if not ncCurrent chan name
+    if not ncCurrent chan part cfg 1 ulong get cfg 0
       ret 65
     end
     rc = nrStage chan standby w pos x
-    if not ncCurrent chan name
+    if not ncCurrent chan part cfg 1 ulong get cfg 0
       ret 65
     end
     ret rc
@@ -117,53 +117,8 @@ fn wcSample x view f32 16 truth view uchar 8192 pos ulong to ulong
   ret tinyGreedy logits
 end
 
-fn wcRun fd int s edit ulong 16 chan edit uchar 448 w view uchar 10880 truth view uchar 8192 name view uchar * to int
-  x = new f32 16 0.0f32
-  tokens = new uchar 64 0
-  token = get s 4
-  if ne get chan 246 0
-    put s 6 1
-    put s 8 ulong get chan 244
-    put s 9 ulong get chan 247
-    nrLog wcRemote get s 8
-    nrLog wcLogic get s 9
-  end
-  nrLog wcLocal get tileInfo 0
-  for pos ulong get s 1 bound 64
-    tinyEmbed token x
-    rc = wcPart chan w pos x name
-    if ne rc 0
-      ret rc
-    end
-    token = wcSample x truth pos
-    if ge token 32
-      ret 61
-    end
-    wiEmit fd s tokens token
-    if ne get whStop 0 0
-      ret 75
-    end
-  end
-  nrLog wcChecked get s 0
-  wiComplete fd s tokens
-  ret 0
-end
-
-fn wcRequest fd int cfg view uchar 128 s edit ulong 16 to int
-  chan = new uchar 448 0
-  w = new uchar 10880 0
+fn wcRun fd int s edit ulong 16 chan edit uchar 448 w view uchar 10880 cfg view uchar 128 grant view uchar * to int
   truth = new uchar 8192 0
-  n = ulong get cfg 0
-  if or gt n 40 or eq get s 1 0 gt get s 1 64
-    ret 64
-  end
-  if not tileLocal
-    ret 69
-  end
-  rc = tinyLoad smallBuiltin 0 4 w
-  if ne rc 0
-    ret rc
-  end
   put tileReplay 0 1
   rc = wcReference w truth s
   put tileReplay 0 0
@@ -177,11 +132,57 @@ fn wcRequest fd int cfg view uchar 128 s edit ulong 16 to int
   end
   put nrTimings 0 nrNow
   if ne leRead cfg WC_DEST 8 0
-    rc = wcOpen chan cfg part cfg 1 n
+    rc = wcOpen chan cfg part cfg 1 ulong get cfg 0
   end
-  if eq rc 0
-    rc = wcRun fd s chan w truth part cfg 1 n
+  if ne rc 0
+    ret rc
   end
+  x = new f32 16 0.0f32
+  tokens = new uchar 64 0
+  token = get s 4
+  if ne get chan 246 0
+    put s 6 1
+    put s 8 ulong get chan 244
+    put s 9 ulong get chan 247
+    nrLog wcRemote get s 8
+    nrLog wcLogic get s 9
+  end
+  nrLog wcLocal get tileInfo 0
+  for pos ulong get s 1 bound 64
+    tinyEmbed token x
+    rc = wcPart chan w pos x cfg
+    if ne rc 0
+      ret rc
+    end
+    token = wcSample x truth pos
+    if ge token 32
+      ret 61
+    end
+    wiEmit fd s tokens token cfg grant
+    if ne get whStop 0 0
+      ret 75
+    end
+  end
+  nrLog wcChecked get s 0
+  wiComplete fd s tokens
+  ret 0
+end
+
+fn wcRequest fd int cfg view uchar 128 s edit ulong 16 grant view uchar * to int
+  chan = new uchar 448 0
+  w = new uchar 10880 0
+  n = ulong get cfg 0
+  if or gt n 40 or eq get s 1 0 gt get s 1 64
+    ret 64
+  end
+  if not tileLocal
+    ret 69
+  end
+  rc = tinyLoad smallBuiltin 0 4 w
+  if ne rc 0
+    ret rc
+  end
+  rc = wcRun fd s chan w cfg grant
   nrStop chan
   ntWipe chan
   tinyReset
@@ -203,14 +204,21 @@ end
 
 note Return before writing a response on pre-stream failure. The caller
 note renders a form with navigation for Studio or a JSON API error.
-fn wcChat fd int cfg view uchar 128 j view ulong 8 prompt view uchar * to int
-  s = new ulong 16 0
-  digest = new uchar 32 0
-  if not wcAllowed prompt
+fn wcChat fd int cfg view uchar 128 j view ulong 8 prompt view uchar 512 grant view uchar * to int
+  if and eq get j 2 2 ne len grant 64
     ret 65
   end
-  hashBytes prompt digest
-  for i ulong len prompt bound 512
+  s = new ulong 16 0
+  digest = new uchar 32 0
+  n = get j 4
+  if or eq n 0 gt n 512
+    ret 65
+  end
+  if not wcAllowed part prompt 0 n
+    ret 65
+  end
+  hashBytes part prompt 0 n digest
+  for i ulong n bound 512
     put sh_dat i 0
   end
   t = realns
@@ -223,7 +231,7 @@ fn wcChat fd int cfg view uchar 128 j view ulong 8 prompt view uchar * to int
   put s 5 ulong t
   put s 7 get j 7
   put s 11 netNow
-  rc = wcRequest fd cfg s
+  rc = wcRequest fd cfg s grant
   if ne rc 0
     if eq get s 10 0
       ret rc
