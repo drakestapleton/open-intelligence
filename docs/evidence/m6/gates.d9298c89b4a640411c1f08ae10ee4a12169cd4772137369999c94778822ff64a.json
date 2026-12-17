@@ -1,0 +1,542 @@
+{
+  "commit": "a286f7e4f565662180d4a8d57d1eb6ce4d41b67c",
+  "tree": "b3b058512d5ec72724a5ddb31b9291a3fbb7fb08",
+  "source_manifest_sha256": "84dbff184d236c358e96b9248b262a124648f91288fe92498763ad9f1d0909d8",
+  "release_manifest_sha256": "5f49e02ce8ffe8c1778f48db6f241976ba0a2a4bb8f7723ed6ed60fa968acf5a",
+  "verified_on_utc": "2026-12-17",
+  "command": "scripts/gate_all.sh TARGET STAGE",
+  "execution": {
+    "a64macos": "Apple Silicon",
+    "a64linux": "Spark Grace CPU",
+    "x86linux": "QEMU on Spark Grace"
+  },
+  "physical_hardware": {
+    "Apple Silicon": "PHYSICAL_PASS",
+    "Spark Grace": "PHYSICAL_PASS",
+    "NVIDIA GB10": "BLOCKED_HARDWARE",
+    "Intel Arc B580": "NOT_RUN",
+    "Intel Arc B60": "NOT_RUN",
+    "AMD RDNA4": "NOT_RUN",
+    "Raspberry Pi 5": "NOT_RUN"
+  },
+  "passed_groups": 85,
+  "result_notes": "One Mac transport attempt exited 1 after a real GPU load pause. The same stage passed on retry. Logs stay local and may contain disposable peer identifiers. Each digest identifies that run only.",
+  "attempts": [
+    {
+      "target": "a64macos",
+      "stage": "1",
+      "exit_code": 0,
+      "log_sha256": "9e0495707a9eebc809cfed6b888fb030783080d00731b72952efbdc2818d0500"
+    },
+    {
+      "target": "a64macos",
+      "stage": "2",
+      "exit_code": 0,
+      "log_sha256": "4e7aca007db9b759e1aa7c13e665b865c981569b6be5676c4d804c2ad927d2e0"
+    },
+    {
+      "target": "a64macos",
+      "stage": "3-units",
+      "exit_code": 0,
+      "log_sha256": "e040543433b2dff4b8473edb55a413c03ff398dce66c678117d6f885eb2b6f82"
+    },
+    {
+      "target": "a64macos",
+      "stage": "3-transport",
+      "exit_code": 1,
+      "log_sha256": "a65a22649d6b5308c2983a9e47e554be7be56a301b4fcf5a55802bcd889d6dc9"
+    },
+    {
+      "target": "a64macos",
+      "stage": "3-transport",
+      "exit_code": 0,
+      "log_sha256": "bc1e8c11ba6451b58868b5be37dfb49fa3dfe7050d82a5af6e81418f3ddcc4a6"
+    },
+    {
+      "target": "a64macos",
+      "stage": "3-private",
+      "exit_code": 0,
+      "log_sha256": "24cb7c845b0022b57cd6898a34e424c4e0ce28cd1fa25516ff083360488705f6"
+    },
+    {
+      "target": "a64macos",
+      "stage": "4-host",
+      "exit_code": 0,
+      "log_sha256": "12be23db5d627999013ec8a2f07e64a872a583ccbca41e6bc38c9e7c2ec4bcce"
+    },
+    {
+      "target": "a64macos",
+      "stage": "4-units",
+      "exit_code": 0,
+      "log_sha256": "cf0aaf44f34b9a8e7a49828b88385c063b036c9040afc593d73c1aa602ece25a"
+    },
+    {
+      "target": "a64macos",
+      "stage": "4-earn",
+      "exit_code": 0,
+      "log_sha256": "c3e295417bce4bd58423d1a4e62f529d2158df07c5910d568c3f11478d87f7ae"
+    },
+    {
+      "target": "a64macos",
+      "stage": "4-fraud",
+      "exit_code": 0,
+      "log_sha256": "5c6b9fe9865b6e0a3609d28c56b175f8357120e8101f3c704cf82ea08099dc45"
+    },
+    {
+      "target": "a64macos",
+      "stage": "4-yield",
+      "exit_code": 0,
+      "log_sha256": "5dbcd9c7fc52a7e0f1ad2bd18df4d5a5691cf8274cff54b89a9409ad3e45f75c"
+    },
+    {
+      "target": "a64macos",
+      "stage": "4-race",
+      "exit_code": 0,
+      "log_sha256": "a54e5b0607771df65aee3c8f5beac8601282919176a2d33887f538b1cc942a18"
+    },
+    {
+      "target": "a64macos",
+      "stage": "4-chips",
+      "exit_code": 0,
+      "log_sha256": "4ec65495521ddc91ef2d6fe262d6572be3ec3a7d1d445722ea8f439cc2959544"
+    },
+    {
+      "target": "a64macos",
+      "stage": "5-app",
+      "exit_code": 0,
+      "log_sha256": "cb6cc58149b80e48f543917415e7daebff175c36a52c671eff3f9354269881aa"
+    },
+    {
+      "target": "a64macos",
+      "stage": "5-units",
+      "exit_code": 0,
+      "log_sha256": "d0d63d2d87258e4b79d6259b58b329fed112058d9bb2a09c00cb6327e665f51e"
+    },
+    {
+      "target": "a64macos",
+      "stage": "5-tray",
+      "exit_code": 0,
+      "log_sha256": "d692cb0b165bad345f4dd724c7140d2a709aefb219e1ea332ff62ce7c362ce83"
+    },
+    {
+      "target": "a64macos",
+      "stage": "5-web",
+      "exit_code": 0,
+      "log_sha256": "d232f09d6eefcb3c20a66790a5af46bb71c3c2fe5aba88e44835569728b3f3b5"
+    },
+    {
+      "target": "a64macos",
+      "stage": "5-split",
+      "exit_code": 0,
+      "log_sha256": "532cad557a51d42bb7fc8912ebf3086354a4b6faf86b4496c207753e5f147946"
+    },
+    {
+      "target": "a64macos",
+      "stage": "6-kit",
+      "exit_code": 0,
+      "log_sha256": "27a98f339e33cedf4df0a082643cc4a0dd6b1f4316a8faf7e69da12490cf37c7"
+    },
+    {
+      "target": "a64macos",
+      "stage": "6-units",
+      "exit_code": 0,
+      "log_sha256": "daf93f624cb632cfe4c17ec57f4a02eed569b0c745563a743fb2e0cc7699a78e"
+    },
+    {
+      "target": "a64macos",
+      "stage": "6-model",
+      "exit_code": 0,
+      "log_sha256": "0ba971a27a55fdd189289a4042918450cebe9d0cdad3385accc278da15c77dcf"
+    },
+    {
+      "target": "a64macos",
+      "stage": "6-context",
+      "exit_code": 0,
+      "log_sha256": "41faea0507d02ecc8b9aca29db5a3f440280392534ee051cd082ab915488870a"
+    },
+    {
+      "target": "a64macos",
+      "stage": "6-tiles",
+      "exit_code": 0,
+      "log_sha256": "a504e11d3287adbc05ecc5af0f66840b9d665e991136603dc90d25e1d1ba746b"
+    },
+    {
+      "target": "a64macos",
+      "stage": "6-split",
+      "exit_code": 0,
+      "log_sha256": "2dff0e6b2ce208347206ab944112dbcc46b26132df02ba75f22cb3fd7a24900d"
+    },
+    {
+      "target": "a64macos",
+      "stage": "6-mixed",
+      "exit_code": 0,
+      "log_sha256": "111f5771e95280b5b8eb8aa14f4f05c2cf24192723607c29908e9ac1dd9a5e6e"
+    },
+    {
+      "target": "a64macos",
+      "stage": "6-routes",
+      "exit_code": 0,
+      "log_sha256": "753cb8f0ffa342c26a1b1d4de0dcf72513df52dd001a882a5413b332f1eaa347"
+    },
+    {
+      "target": "a64macos",
+      "stage": "6-private",
+      "exit_code": 0,
+      "log_sha256": "f3ce710e489c7e599f7ea72c8a860718c87d14fc651e006749d9ab407a7be650"
+    },
+    {
+      "target": "a64macos",
+      "stage": "6-web",
+      "exit_code": 0,
+      "log_sha256": "f9e58231a23c94b6acc8b4067888938adc0d141bfd0519e00bb5a861998509f9"
+    },
+    {
+      "target": "a64macos",
+      "stage": "6-stream",
+      "exit_code": 0,
+      "log_sha256": "b888956fefc2376a29415d94cd40e09d5659e9df96a7f67561b5eec084810644"
+    },
+    {
+      "target": "a64linux",
+      "stage": "1",
+      "exit_code": 0,
+      "log_sha256": "df8ef752464e5ca87049d5cf750246660984ded21db0b5d7ba891eff4938f4f5"
+    },
+    {
+      "target": "a64linux",
+      "stage": "2",
+      "exit_code": 0,
+      "log_sha256": "d4662f2e9d9648f4ef743ac0caee2e638199a3d2c6f8453db0142f99298af545"
+    },
+    {
+      "target": "a64linux",
+      "stage": "3-units",
+      "exit_code": 0,
+      "log_sha256": "02e0a2e484ac46e23be396902a56f8c123a17660819ecf9f036e5d9ad6b378d7"
+    },
+    {
+      "target": "a64linux",
+      "stage": "3-transport",
+      "exit_code": 0,
+      "log_sha256": "564f36a5e28b9a204c39af9c7a7d169c96f5b883348396e2b6ab774acadfcea9"
+    },
+    {
+      "target": "a64linux",
+      "stage": "3-private",
+      "exit_code": 0,
+      "log_sha256": "3589554e3cd4001187944657634fb316fc5ceb4ed916bbf1ab10dac10631aedd"
+    },
+    {
+      "target": "a64linux",
+      "stage": "4-host",
+      "exit_code": 0,
+      "log_sha256": "c93070b40ad632d9fff9f52aeb2617158181255a95b5a495692156c1b0f548ee"
+    },
+    {
+      "target": "a64linux",
+      "stage": "4-units",
+      "exit_code": 0,
+      "log_sha256": "e560aa734e9acc56288c9618a5849e6ec0503069d76dffa10ef4c4b164145d0f"
+    },
+    {
+      "target": "a64linux",
+      "stage": "4-earn",
+      "exit_code": 0,
+      "log_sha256": "7fe6a0dc47f12eaaab357ed384d9f01c759cd85267eb9806bb259d4459c91b63"
+    },
+    {
+      "target": "a64linux",
+      "stage": "4-fraud",
+      "exit_code": 0,
+      "log_sha256": "5a6f67fc1b8304fc790e558a42cec40e3e897a3074ad55c675adeb4a7586eaa4"
+    },
+    {
+      "target": "a64linux",
+      "stage": "4-yield",
+      "exit_code": 0,
+      "log_sha256": "a6b93cc0069bb2a4daddeed052a4cf581f858a27bb3b05050171e528d616122d"
+    },
+    {
+      "target": "a64linux",
+      "stage": "4-race",
+      "exit_code": 0,
+      "log_sha256": "6aacca1ea34b7e63ef9e54899e0c8bf4102cc30082b7c9d0d1f6cb867c2c3f2f"
+    },
+    {
+      "target": "a64linux",
+      "stage": "4-chips",
+      "exit_code": 0,
+      "log_sha256": "b98c1656dc99c06ec4f67bc631942868f944ab92f5ba8af049e28df0b10f76f8"
+    },
+    {
+      "target": "a64linux",
+      "stage": "5-app",
+      "exit_code": 0,
+      "log_sha256": "684908794a31226657d6ce6c412a1d30f6c55809477ec2f19e5e8206697639ab"
+    },
+    {
+      "target": "a64linux",
+      "stage": "5-units",
+      "exit_code": 0,
+      "log_sha256": "2ffd77bddf06866fb4f12eb652816b89684e005ce8881f5c1b2a2acfab5fc8dd"
+    },
+    {
+      "target": "a64linux",
+      "stage": "5-tray",
+      "exit_code": 0,
+      "log_sha256": "6c8c80c7d0d9134fe727485d5941e9f061a1f1ade4cd502de4acb24e37936704"
+    },
+    {
+      "target": "a64linux",
+      "stage": "5-web",
+      "exit_code": 0,
+      "log_sha256": "975672395c304ac6b7d93c18a1814f2af37d351c7ef9f6b4d49ef949d10f5d5a"
+    },
+    {
+      "target": "a64linux",
+      "stage": "5-split",
+      "exit_code": 0,
+      "log_sha256": "8621d77256178cca9f8ffd7071204006ad576f1ed7556457f18911e8558a52ad"
+    },
+    {
+      "target": "a64linux",
+      "stage": "6-kit",
+      "exit_code": 0,
+      "log_sha256": "81ad0a1808192bbc978dd7e299fb04a89a8f4fd434ed58ad245fad27ef64474e"
+    },
+    {
+      "target": "a64linux",
+      "stage": "6-units",
+      "exit_code": 0,
+      "log_sha256": "81832e56176d3062bfa46eb281eda221d0fdf64ac3fa66f58b3904290137915c"
+    },
+    {
+      "target": "a64linux",
+      "stage": "6-model",
+      "exit_code": 0,
+      "log_sha256": "b70b16cb7faa1e94786cf096506f6d061446e7c5122cd545085bea09697ad2af"
+    },
+    {
+      "target": "a64linux",
+      "stage": "6-context",
+      "exit_code": 0,
+      "log_sha256": "0d59050a4041cf86a8e2f331bb6e73785685bc827ae738054631e01119757345"
+    },
+    {
+      "target": "a64linux",
+      "stage": "6-tiles",
+      "exit_code": 0,
+      "log_sha256": "b9261a21033fb9023d2f177309ad938bae8999b3c431118b4a5faa3183b92234"
+    },
+    {
+      "target": "a64linux",
+      "stage": "6-split",
+      "exit_code": 0,
+      "log_sha256": "4295b7f0bdcad8a72ddad5e486e4937f165a598064d57d486aaf46114e8836c6"
+    },
+    {
+      "target": "a64linux",
+      "stage": "6-mixed",
+      "exit_code": 0,
+      "log_sha256": "2a0ce63d6d50f7d6aa84951b36a7495936e22c49706be6f919a6f94bd7a2ef03"
+    },
+    {
+      "target": "a64linux",
+      "stage": "6-routes",
+      "exit_code": 0,
+      "log_sha256": "fb8636e738f5d553566de884847fee216a0991f27b452fcfc6559f9dfde595cb"
+    },
+    {
+      "target": "a64linux",
+      "stage": "6-private",
+      "exit_code": 0,
+      "log_sha256": "91d9c26f12806c8c3b0879555907e130b264a02a22d7d836fbc2ff6f419d77f6"
+    },
+    {
+      "target": "a64linux",
+      "stage": "6-web",
+      "exit_code": 0,
+      "log_sha256": "8157b2c4b33da61b47df003946f3aca2dc63d0dd62a8472985f3b194981e3b30"
+    },
+    {
+      "target": "a64linux",
+      "stage": "6-stream",
+      "exit_code": 0,
+      "log_sha256": "2c1e64d61e5449a78951e4997c0d20ecdd35daffdcbbd399470c2887caf0adf3"
+    },
+    {
+      "target": "x86linux",
+      "stage": "1",
+      "exit_code": 0,
+      "log_sha256": "3f24689966f16c1d90bad3adc66a49cc3dd00ed54b8eb6450e1d610ad07dd46b"
+    },
+    {
+      "target": "x86linux",
+      "stage": "2",
+      "exit_code": 0,
+      "log_sha256": "4d37eafa7992d1e7ee8ec8ce2148dc5340eb64e2998220758952e76217990588"
+    },
+    {
+      "target": "x86linux",
+      "stage": "3-units",
+      "exit_code": 0,
+      "log_sha256": "30458d9a3a93c0b765e2f424df6177ddd4b833bf56f530297e01498e234be786"
+    },
+    {
+      "target": "x86linux",
+      "stage": "3-transport",
+      "exit_code": 0,
+      "log_sha256": "adce0eb29bbb94c3bd9752edb55c9247fbeee47650a5bcc8dec456f84282f156"
+    },
+    {
+      "target": "x86linux",
+      "stage": "3-private",
+      "exit_code": 0,
+      "log_sha256": "1f9dae867459c2644ab564e89d17e81b4cd581b0675b61f3032108ad1b7b5c00"
+    },
+    {
+      "target": "x86linux",
+      "stage": "3-stock",
+      "exit_code": 0,
+      "log_sha256": "115716f4c567450403be5cfc976dc70ef4e27bdb21ce45f31969772a5bce8a3b"
+    },
+    {
+      "target": "x86linux",
+      "stage": "4-host",
+      "exit_code": 0,
+      "log_sha256": "cedf2e1a6b10f20f411d3038fa197fcc8f1eff97e2902be6bad96895997569d6"
+    },
+    {
+      "target": "x86linux",
+      "stage": "4-units",
+      "exit_code": 0,
+      "log_sha256": "e3e6865c736f350da8657acb7177c915615cf4db05c9712cffec43cee5ae4440"
+    },
+    {
+      "target": "x86linux",
+      "stage": "4-earn",
+      "exit_code": 0,
+      "log_sha256": "7ce0960516a637cead0beedd5880489ad4786e00a6ed3eef49f56643edb77e99"
+    },
+    {
+      "target": "x86linux",
+      "stage": "4-fraud",
+      "exit_code": 0,
+      "log_sha256": "68e61e778c43a76eaffdb8c4c73d7b3a1d1c8665860afcc472addeed3ae25e6d"
+    },
+    {
+      "target": "x86linux",
+      "stage": "4-yield",
+      "exit_code": 0,
+      "log_sha256": "f50de061f2a6963d33fab00199032d4013bc91df288c03eb2c928d141e7a8535"
+    },
+    {
+      "target": "x86linux",
+      "stage": "4-race",
+      "exit_code": 0,
+      "log_sha256": "47d22328335381494f9966a4409c9aec937b7198c2b4864d5fce54c40da3fca5"
+    },
+    {
+      "target": "x86linux",
+      "stage": "4-chips",
+      "exit_code": 0,
+      "log_sha256": "ccb1a6947775a707abfecc8df48609203f2190bd97b917087045b59809ddf591"
+    },
+    {
+      "target": "x86linux",
+      "stage": "5-app",
+      "exit_code": 0,
+      "log_sha256": "33675b57247852b7185a8ea29ff10fa0bdbef2a69b95d5510ff87cf7f65ef7a3"
+    },
+    {
+      "target": "x86linux",
+      "stage": "5-units",
+      "exit_code": 0,
+      "log_sha256": "c5e9b1a6ca843c1000d2cb5db825bb88a44b71cc303fcad3d24fe2cb21afa82f"
+    },
+    {
+      "target": "x86linux",
+      "stage": "5-tray",
+      "exit_code": 0,
+      "log_sha256": "43e4b239f739ac198ed7c893aeae5e5e9771923bd7749f93509bfa5045fb90cc"
+    },
+    {
+      "target": "x86linux",
+      "stage": "5-web",
+      "exit_code": 0,
+      "log_sha256": "32e40c2a622a06377e0b5c9b14e86e28ac3f3fb43c7c2535591eefb358a528b2"
+    },
+    {
+      "target": "x86linux",
+      "stage": "5-split",
+      "exit_code": 0,
+      "log_sha256": "1c2b087ec34516b70a29a7ecf01a5842b25869f07a40481244a37f9951b98fab"
+    },
+    {
+      "target": "x86linux",
+      "stage": "6-kit",
+      "exit_code": 0,
+      "log_sha256": "a7c079151a0edeed016e7b0aec5499c93d3492c6d44e5f41c37cf70b6b052afe"
+    },
+    {
+      "target": "x86linux",
+      "stage": "6-units",
+      "exit_code": 0,
+      "log_sha256": "2e35659c0751e8b5fbaf9c66e2d1634bf15fad5af1fd10c81f9ed209ec8a3917"
+    },
+    {
+      "target": "x86linux",
+      "stage": "6-model",
+      "exit_code": 0,
+      "log_sha256": "ee626ac3313f2e9dabd8e00872382ec14e10d31b2a331a43d0ba6370997aa682"
+    },
+    {
+      "target": "x86linux",
+      "stage": "6-context",
+      "exit_code": 0,
+      "log_sha256": "45bf2d8ea21764bcac356de31bd2878fb3c701789188035c27081a212d57b391"
+    },
+    {
+      "target": "x86linux",
+      "stage": "6-tiles",
+      "exit_code": 0,
+      "log_sha256": "6f6fbba2eda92ef42085224278d34ec558c69ea15dae710172d6aa69e16aebb3"
+    },
+    {
+      "target": "x86linux",
+      "stage": "6-split",
+      "exit_code": 0,
+      "log_sha256": "86190a613169dca04cfeaef746289cd9cddb12e250e9d5bc537b5d240745aac1"
+    },
+    {
+      "target": "x86linux",
+      "stage": "6-mixed",
+      "exit_code": 0,
+      "log_sha256": "28dbd43e1da8224c4089a3e693cd7258a4f9aa825d6e70b0e159035f0bb5d636"
+    },
+    {
+      "target": "x86linux",
+      "stage": "6-routes",
+      "exit_code": 0,
+      "log_sha256": "149fdb5e386774bd080a82fab0889c46abf96eae60896e6f8fb80d9db1b3bc36"
+    },
+    {
+      "target": "x86linux",
+      "stage": "6-private",
+      "exit_code": 0,
+      "log_sha256": "c65e6f2457941e496c6530570d92861458300ee0510e028c49fc2890bb88cc3d"
+    },
+    {
+      "target": "x86linux",
+      "stage": "6-web",
+      "exit_code": 0,
+      "log_sha256": "076cadabc28079c40c4c09e6d4608682db1a3a1101d7cabb01699713f3301a94"
+    },
+    {
+      "target": "x86linux",
+      "stage": "6-stream",
+      "exit_code": 0,
+      "log_sha256": "2cb44119fd49d97dacc4652f7847e7c5f4db94caf7e1ee2f2f8e96ef159185ac"
+    }
+  ]
+}
