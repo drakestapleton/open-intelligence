@@ -114,4 +114,18 @@ if grep -q 'data: ' corrupt;then exit 61;fi
 mv model/layer2.safetensors failed
 submit 503 missing 4 prompt
 grep -q 'Select its worker in Pools' missing
-echo 'PASS story text, streaming, exact counts, synthetic API, escaping, local continuation, stale weights and protected failure'
+grep -Fq 'Layer 2</span><strong>Unassigned</strong>' missing
+if grep -q 'All five layers' missing;then exit 61;fi
+step=placement
+mv model/head.safetensors saved
+submit 503 absent 4 prompt
+grep -q 'Check the model files' absent
+if grep -q 'Select its worker\|Layer placement\|All five layers' absent;then exit 61;fi
+mv saved model/head.safetensors
+cp "$kit"/layer2.safetensors model/
+request 200 back / -H "Origin: $base" --data-binary @browser -d 'active='
+grep -q 'All five layers' back
+if grep -q Unassigned back;then exit 61;fi
+submit 200 restored 4 prompt
+grep -q 'Llama 2' restored
+echo 'PASS story text, streaming, exact counts, synthetic API, escaping, local continuation, stale weights, placement refresh and recovery'

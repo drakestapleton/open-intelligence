@@ -184,8 +184,12 @@ fn wsChat fd int key view uchar 128 cfg view uchar 128 b view uchar * to void
         ret
       end
       if and eq rc 66 eq leRead cfg WC_DEST 8 0
-        wsRetry fd key cfg whDown swNeedPeer
-        ret
+        if eq swProbe get swModel 0 false 0
+          if ne get swModel 1 0
+            wsRetry fd key cfg whDown swNeedPeer
+            ret
+          end
+        end
       end
       if or eq rc 61 eq rc 66
         wsRetry fd key cfg whDown swReload

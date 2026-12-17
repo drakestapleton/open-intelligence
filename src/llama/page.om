@@ -3,6 +3,8 @@ text swLead "<p class=\"lead\">Start a story. A small Llama model writes the nex
 text swSolo "<small>All five layers run on this computer.</small>"
 text swNeed "<small>Layer 2 needs a worker.</small>"
 text swChoose "Choose a worker"
+text swPending "Unassigned"
+text swRetry "Check again"
 text swInput "<div class=\"composer\"><label class=\"sr\" for=\"prompt\">Opening line</label><input id=\"prompt\" name=\"prompt\" required maxlength=\"512\" placeholder=\"Start another story\" autocomplete=\"off\"><div class=\"between\"><span class=\"model\">stories260k</span><select aria-label=\"Output length\" name=\"length\">"
 text swOpening "<div class=\"composer\"><label class=\"sr\" for=\"prompt\">Opening line</label><input id=\"prompt\" name=\"prompt\" required maxlength=\"512\" value=\"Once upon a time\" autocomplete=\"off\"><div class=\"between\"><span class=\"model\">stories260k</span><select aria-label=\"Output length\" name=\"length\">"
 text swSend "</select><button class=\"primary\">Write <span aria-hidden=\"true\">→</span></button></div></div></form>"
@@ -55,7 +57,7 @@ fn swResultPage fd int cfg view uchar 128 grant view uchar * prompt view uchar *
   copyTo form 64 grant
   uaHead fd form cfg 0
   whWrite fd ucResults
-  ucMap fd ne get stLive 2 0 get swOutput SW_CHIP get swOutput SW_ENGINE
+  ucMap fd ne get stLive 2 0 get swOutput SW_CHIP get swOutput SW_ENGINE false
   whWrite fd swBody
   swText fd prompt true
   whWrite fd swBodyText

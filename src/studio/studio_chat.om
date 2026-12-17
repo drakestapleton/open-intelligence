@@ -89,7 +89,7 @@ fn ucLeg fd int label view uchar * tile ulong mode ulong to void
   whWrite fd ucStepEnd
 end
 
-fn ucMap fd int remote bool id ulong mode ulong to void
+fn ucMap fd int remote bool id ulong mode ulong pending bool to void
   whWrite fd ucCaption
   present = snScene fd
   whWrite fd ucStageHead
@@ -98,7 +98,15 @@ fn ucMap fd int remote bool id ulong mode ulong to void
   if remote
     ucLeg fd ucLayer2 id mode
   else
-    ucLeg fd ucLayer2 t 0
+    if pending
+      whWrite fd ucStep
+      whWrite fd ucLayer2
+      whWrite fd ucStepName
+      whWrite fd swPending
+      whWrite fd ucStepEnd
+    else
+      ucLeg fd ucLayer2 t 0
+    end
   end
   if swEnabled
     ucLeg fd swLayer34 t 0
@@ -201,10 +209,22 @@ end
 
 fn ucShow fd int key view uchar 128 cfg view uchar 128 to void
   remote = ne leRead cfg WC_DEST 8 0
+  pending = false
   whWrite fd ucStartHero
   if swEnabled
+    if ne swProbe get swModel 0 remote 0
+      whWrite fd uaWarning
+      whWrite fd swBadKit
+      whWrite fd uaEndBox
+      uaBound fd waHome key cfg 0
+      uaAction fd uaButtonP swRetry
+      whWrite fd uaEndBox
+      whWrite fd uaEndBox
+      ret
+    end
     whWrite fd swLead
-    if and not remote ne get swModel 1 0
+    pending = and not remote ne get swModel 1 0
+    if pending
       whWrite fd swNeed
       uaBound fd uaPools key cfg 0
       uaAction fd uaButtonP swChoose
@@ -222,7 +242,7 @@ fn ucShow fd int key view uchar 128 cfg view uchar 128 to void
     end
   end
   whWrite fd uaEndBox
-  ucMap fd remote 8 0
+  ucMap fd remote 8 0 pending
   whWrite fd uaEndBox
 end
 
@@ -233,7 +253,7 @@ fn ucStart fd int s view ulong 16 cfg view uchar 128 grant view uchar * to void
   uaHead fd form cfg 0
   ntWipe form
   whWrite fd ucResults
-  ucMap fd eq get s 6 1 get s 8 get s 9
+  ucMap fd eq get s 6 1 get s 8 get s 9 false
   whWrite fd ucStatusHeader
 end
 

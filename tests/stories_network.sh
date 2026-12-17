@@ -171,6 +171,7 @@ case "$group" in
     }
     page --data-binary @signin "$studio/session" >home
     grep -q 'Layer 2 needs a worker' home
+    grep -Fq 'Layer 2</span><strong>Unassigned</strong>' home
     grep -oE 'name="grant" value="[0-9a-f]{64}"' home|head -1|cut -d'"' -f4|sed 's/^/grant=/'|tr -d '\n' >browser
     test "$(wc -c <browser)" -eq 70
     attempt() {

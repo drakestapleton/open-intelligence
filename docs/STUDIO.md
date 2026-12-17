@@ -48,7 +48,7 @@ Start Studio with `studio family --stories model`. Replace the worker command ab
 ./open-intelligence stories worker worker 2 3 laptop "$OWNER" "$ENDPOINT" "$CLIENT_EP"
 ```
 
-Use a [directory named worker](STORIES.md#prepare-the-files) that holds layer 2, or replace the second `worker` with `model` for a whole kit. The requester keeps layers 0, 1, 3 and 4. Set `CLIENT_EP` to its address and port in the worker selection form. The contributor starts a new process for each request. The **Continue** button is available only for local runs.
+Use a [directory named worker](STORIES.md#prepare-the-files) that holds layer 2, or replace the second `worker` with `model` for a whole kit. The requester keeps layers 0, 1, 3 and 4. Set `CLIENT_EP` to its address and port in the worker selection form. If the requester lacks layer 2, its map shows **Unassigned** until you choose a worker. When a required local file is missing or damaged, restore it from the original kit and choose **Check again**. The contributor starts a new process for each request. The **Continue** button is available only for local runs.
 
 The story view displays the worker profile and time. There is no automatic replay of the remote layer. Use the [audited CLI comparison](STORIES.md#compare-every-returned-bit) with all model files for a numerical check. Choose the matching worker command when switching between models.
 

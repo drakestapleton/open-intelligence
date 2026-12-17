@@ -29,3 +29,5 @@ OpenAI Codex recorded the clean M5 builds, browser and API checks, and the live 
 Andrej Karpathy published [TinyLlamas](https://huggingface.co/karpathy/tinyllamas), trained on TinyStories, and the independent [llama2.c](https://github.com/karpathy/llama2.c) reference decoder. See [the upstream license](LICENSE-TINYLLAMAS). The release contains the rearranged weights and tokenizer. The reference implementation is used outside the product for comparison.
 
 Under Drake Stapleton's direction, OpenAI Codex built the seeded Omega decoder, tokenizer, verified layer loader, residual tile projections, private multi-stage routes, warm standby, story view, streaming API, proof graph and release checks. The implementation uses the existing Omega tile compiler and the contributors credited above.
+
+OpenAI Codex checked the phone layout with layer 2 absent, corrected the placement map and added tests for missing, damaged and restored model files.
