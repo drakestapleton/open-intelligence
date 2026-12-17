@@ -25,7 +25,7 @@ text uvDim "<i></i>"
 text uvStage " of 3 probation runs"
 text uvPass "Probation complete"
 text uvMore "Use credits on the command line to check additional accounts."
-text uvLocal "<section class=\"si-card\"><h2>Sharing</h2><p>Pausing prevents this profile from contributing its next stage. Personal requests still work. Resuming keeps the idle, power and temperature checks in place.</p></section>"
+text uvLocal "<section class=\"si-card\"><h2>Sharing</h2><p>Sharing pauses at 20% battery or less. Your own requests still work. Resuming keeps idle, GPU load and temperature checks in place.</p></section>"
 
 fn uvAccount fd int i ulong to void
   idx = mul add 1 i 4

@@ -96,7 +96,7 @@ printf 'Once upon a time' | ./open-intelligence stories mesh local 8 family \
   3 5 "$LAST" "$LAST_EP" "$LOCAL3"
 ```
 
-Both copies process the same positions in order. If both respond, every bit must match. After a pause or lost response the remaining copy can continue with its own cache. The program never promotes a cold worker mid-story. Authentication failure, stale membership, disagreement or failed audit ends the run. A retried datagram can elicit the cached reply without advancing the model twice.
+Both copies process the same positions in order. If both respond, every bit must match. After a pause or lost response the remaining copy can continue with its own cache. The program never promotes a cold worker mid-story. A trained span has 1,200 ms per layer to reply, up to 6,000 ms. A two-hop circuit reserves at least 4,500 ms. The fixed four-layer probe keeps its shorter direct deadline. The deadline bounds a contact attempt, and a standby comparison adds its own contact time. Authentication failure, stale membership, disagreement or failed audit ends the run. A retried datagram can elicit the cached reply without advancing the model twice.
 
 For a **single** remote span, [broker and private circuits](TRANSPORT.md) are also available. In broker mode use the broker's endpoint as `DEST` and append `--via BROKER_KEY`. Replace the optional client address on the worker with `--via BROKER_KEY BROKER_EP`. For the two-relay policy use the first relay as `DEST` and append `--onion A_CARD B_CARD WORKER_CARD`. The worker uses `--onion B_EP B_CARD A_CARD OWNER_CARD`. Set up both relays and distribute the policy and member cards first. The [network tests](../tests/stories_network.sh) show complete examples.
 

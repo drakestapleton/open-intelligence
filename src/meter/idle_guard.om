@@ -19,6 +19,8 @@ text igManual "operator\n"
 text igHandoff "yield at position="
 text igLog "pause reason="
 text igDelay "local yield ns="
+const IG_BATTERY_FLOOR ulong 20
+const IG_GPU_BUSY ulong 80
 text igHelp "  sensors | pause PROFILE | resume PROFILE | always-ready PROFILE | idle-only PROFILE\n"
 global igState ulong 8
 
@@ -43,10 +45,10 @@ fn igEvaluate values view ulong 4 role ulong needsGpu bool to ulong
   if ge heat 2
     ret 4
   end
-  if lt battery 80
+  if le battery IG_BATTERY_FLOOR
     ret 2
   end
-  if and le gpu 100 ge gpu 80
+  if and le gpu 100 ge gpu IG_GPU_BUSY
     ret 3
   end
   if and eq gpu 101 or needsGpu eq role 1

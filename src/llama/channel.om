@@ -6,6 +6,8 @@ text stWorkLog "trained projection tiles="
 text stBoundLog "tiles dispatched to compiled program="
 text stStubLog "trained worker profile="
 text stModeLog "trained worker execution mode="
+text stLateLayer "reply timed out at first layer="
+text stLateLimit "stage budget ms="
 global stWatch ulong 5
 global stPeerName uchar 40
 
@@ -51,7 +53,19 @@ fn stCall chan edit uchar 448 lo ulong hi ulong pos ulong x edit f32 64 to int
   if ne ppPack req h x 388
     ret 61
   end
-  rc = nrExchangeFrame chan req reply seq
+  note The locally validated span owns up to five layers. A trained
+  note position needs 540 tiled operations per layer. Keep a single
+  note direct layer within the 1500 ms reply window. The private
+  note circuit retains its handshake and relay allowance.
+  budget = mul 1200 sub hi lo
+  if and eq get chan NC_ROUTE NZ_ROUTE lt budget 4500
+    budget = ulong 4500
+  end
+  rc = nrExchangeFrame chan req reply seq budget
+  if eq rc 75
+    nrLog stLateLayer lo
+    nrLog stLateLimit budget
+  end
   if ne rc 0
     ret rc
   end

@@ -149,6 +149,7 @@ yield)
     wait "$backup"
     cmp mono result
     grep -q '^yield at position=4$' interrupt.log
+    if test "$x" = battery;then grep -q '^pause reason=2$' interrupt.log;fi
     grep -q '^completed positions=12$' alternate.log
     echo "$x"
     timeout -k 2 8 ${OI_EMULATOR:+"$OI_EMULATOR"} "$d/guard" "$(sed -n 's/^injected at ns=//p' interrupt.log)" "$(sed -n 's/^standby committed at ns=//p' client.log)" "$(sed -n 's/^local yield ns=//p' interrupt.log)"

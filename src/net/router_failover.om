@@ -219,9 +219,26 @@ fn nrServe chan edit uchar 448 name view uchar * to int
   ret nrWorker chan name pair weights
 end
 
-fn nrExchangeFrame chan edit uchar 448 req view uchar * reply edit uchar * seq ulong to int
+fn nrRoundTrip chan view uchar 448 tx view uchar 428 rx edit uchar 428 n ulong budget ulong to int
+  ret ncExchange chan part tx 0 n part rx 0 n budget
+end
+
+fn nrOpenReply chan view uchar 448 packet view uchar * seq ulong reply edit uchar * to int
+  rc = ntOpen part chan NC_SERVER 44 seq 4 packet reply
+  if ne rc 0
+    if eq ntOpen part chan NC_SERVER 44 seq 5 packet reply 0
+      ret 76
+    end
+  end
+  ret rc
+end
+
+fn nrExchangeFrame chan edit uchar 448 req view uchar * reply edit uchar * seq ulong budget ulong to int
   tx = new uchar 428 0
   rx = new uchar 428 0
+  if or eq budget 0 gt budget 6000
+    ret 61
+  end
   if or ne len reply len req and ne len req 196 ne len req 388
     ret 61
   end
@@ -230,18 +247,11 @@ fn nrExchangeFrame chan edit uchar 448 req view uchar * reply edit uchar * seq u
     ret 61
   end
   leWrite chan NC_SEQ 8 add seq 1
-  rc = ncExchange chan part tx 0 n part rx 0 n 480
+  rc = nrRoundTrip chan tx rx n budget
   if ne rc 0
     ret rc
   end
-  rc = ntOpen part chan NC_SERVER 44 seq 4 part rx 0 n reply
-  if ne rc 0
-    if eq ntOpen part chan NC_SERVER 44 seq 5 part rx 0 n reply 0
-      ret 76
-    end
-    ret rc
-  end
-  ret 0
+  ret nrOpenReply chan part rx 0 n seq reply
 end
 
 fn nrCall chan edit uchar 448 h view uchar 100 x edit f32 16 seq ulong to int
@@ -250,7 +260,7 @@ fn nrCall chan edit uchar 448 h view uchar 100 x edit f32 16 seq ulong to int
   if ne ppPack req h x 196
     ret 61
   end
-  rc = nrExchangeFrame chan req reply seq
+  rc = nrExchangeFrame chan req reply seq 480
   if ne rc 0
     ret rc
   end

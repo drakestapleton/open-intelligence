@@ -128,7 +128,19 @@ case "$group" in
       echo 'PASS four GPU programs in simulation, 48 remote steps replayed, all scores match'
     else
       echo 'PASS four emulated x86 workers, 48 remote steps replayed, all scores match'
-    fi ;;
+    fi
+    # A five-layer span takes longer than the tiny probe's reply deadline.
+    # Use a faster simulated target when the whole worker runs under QEMU.
+    chip=sm121
+    if test -n "$OI_TEST_QEMU";then chip=intel-xe2;fi
+    printf A >prompt
+    invoke stories run "$kit" 1 --scores --reference <prompt >reference 2>scalar.log
+    stage wide "$kit" 0 5 alpha "$owner" "$mid" "$client" --simulate "$chip"
+    mesh whole "$kit" 1 owner --scores --audit 0 5 "$a" "$mid" "$client"
+    wait "$job";pids=
+    grep -q '^remote steps matched local replay=3$' whole.log
+    grep -q '^tiles dispatched to compiled program=8100$' wide.log
+    echo 'PASS full five-layer simulated interval and exact scores' ;;
   split)
     mkdir left right local
     cp "$kit"/layer1.safetensors left/

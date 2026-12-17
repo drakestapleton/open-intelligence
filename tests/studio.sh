@@ -184,6 +184,7 @@ run show owner |grep 'epoch=7 policy=58 .*revoked=1'
 form 403 refused /invite "active=owner&epoch=7&key=$node"
 page activity.html /activity
 grep -q 'Credit meter' activity.html
+grep -Fq 'Sharing pauses at 20% battery or less.' activity.html
 form 200 activity-light.html /theme 'theme=1&section=2'
 grep -q 'Credit meter' activity-light.html
 form 200 pools-light.html /theme 'theme=1&section=1'

@@ -12,6 +12,9 @@ fn igInputs name view uchar * seq ulong values edit ulong 4 to bool
   put values 1 100
   put values 2 7
   put values 3 0
+  if same name testBattery
+    put values 1 21
+  end
   if lt seq 5
     ret true
   end
@@ -19,7 +22,7 @@ fn igInputs name view uchar * seq ulong values edit ulong 4 to bool
     put values 0 0
   else
     if same name testBattery
-      put values 1 79
+      put values 1 20
     else
       if same name testHeavy
         put values 2 80

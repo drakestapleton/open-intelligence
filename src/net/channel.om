@@ -159,11 +159,18 @@ note Bound both time and work. Retries transmit the same bytes. Filter
 note unrelated traffic, late duplicates and wrong-length datagrams.
 fn ncExchange chan view uchar 448 tx view uchar * rx edit uchar * limit ulong to int
   spacing = ulong 125
+  note Longer trained spans can occupy the worker until most of the
+  note deadline has elapsed. Keep at most four normal transmissions.
+  if gt limit 900
+    spacing = div limit 4
+  end
   if eq get chan NC_ROUTE NZ_ROUTE
     note The private path performs a fresh ephemeral exchange per hop,
     note in both directions. Do not flood it with overlapping retries.
     spacing = ulong 2000
-    limit = ulong 4500
+    if lt limit 4500
+      limit = ulong 4500
+    end
   end
   until = add netNow limit
   retry = ulong 0

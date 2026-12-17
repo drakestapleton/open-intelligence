@@ -17,8 +17,9 @@ An idle contributor waits for a minute without input. An always-ready contributo
 
 | Reading | Interpretation |
 |---|---|
-| Battery below 80 | Yield, including on external power |
-| GPU at or above 80 | Yield |
+| Battery at 20% or below | Yield, including on external power |
+| Battery from 21% to 100% | Eligible only when all other checks pass |
+| GPU load at 80% or above | Yield |
 | Thermal state 2 or 3 | Yield |
 | 101 for battery | No battery reported |
 | 101 for GPU | No load channel. Only an always-ready CPU can proceed |

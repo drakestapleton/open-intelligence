@@ -1,6 +1,31 @@
 note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-text igTestPass "idle, battery, GPU, thermal, offline CPU and strict unknown-sensor thresholds PASS\n"
+text igTestPass "battery 0..20 yields, 21..100 eligible, GPU at 80 yields, idle, thermal, offline CPU and unknown sensors PASS\n"
 text igClockPass "event to takeover under 100 ms, ns="
+fn testBatteryLimits to bool
+  v = new ulong 4 0
+  put v 0 60000
+  put v 2 79
+  put v 3 1
+  for percent ulong 101
+    put v 1 percent
+    expected = ulong 0
+    if le percent 20
+      expected = 2
+    end
+    for i ulong 2
+      role = add i 1
+      if ne igEvaluate v role false expected
+        ret false
+      end
+      if ne igEvaluate v role true expected
+        ret false
+      end
+    end
+  end
+  put v 1 102
+  ret eq igEvaluate v 2 false 7
+end
+
 fn main to int
   if eq argcnt 4
     event = optNum 1 9223372036854775807
@@ -17,9 +42,12 @@ fn main to int
     say lf
     ret 0
   end
+  if not testBatteryLimits
+    ret 10
+  end
   v = new ulong 4 0
   put v 0 60000
-  put v 1 80
+  put v 1 21
   put v 2 79
   put v 3 1
   if or ne igDefault v 1 ne igEvaluate v 1 true 0
@@ -32,7 +60,7 @@ fn main to int
   if ne igEvaluate v 2 false 0
     ret 13
   end
-  put v 1 79
+  put v 1 20
   if ne igEvaluate v 2 false 2
     ret 14
   end

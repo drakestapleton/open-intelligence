@@ -31,3 +31,5 @@ Andrej Karpathy published [TinyLlamas](https://huggingface.co/karpathy/tinyllama
 Under Drake Stapleton's direction, OpenAI Codex built the seeded Omega decoder, tokenizer, verified layer loader, residual tile projections, private multi-stage routes, warm standby, story view, streaming API, proof graph and release checks. The implementation uses the existing Omega tile compiler and the contributors credited above.
 
 OpenAI Codex checked the phone layout with layer 2 absent, corrected the placement map and added tests for missing, damaged and restored model files.
+
+Drake Stapleton set the contributor battery cutoff at 20%. OpenAI Codex implemented that limit, checked every battery percentage for both roles, exercised a 21% to 20% handoff and fixed timeouts for multi-layer trained spans.

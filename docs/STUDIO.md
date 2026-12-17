@@ -56,6 +56,8 @@ The story view displays the worker profile and time. There is no automatic repla
 
 **Activity** shows the local hold and, on an owner profile, the verified ledger. A credit represents one verified job in this pool. Pending reservations reduce the available amount. A ledger that fails verification hides balances. The [contribution guide](CONTRIBUTING-COMPUTE.md) explains receipts, probation and spending.
 
+Contributors pause at **20% battery or below**. At 21% or higher a new job can start if idle, GPU load, temperature and manual controls allow it. A worker that already yielded needs a fresh start. The battery rule leaves your own local requests available.
+
 Click **OI** in the Mac menu bar to pause the active profile's contribution. Click again to release the hold. This leaves personal runs available. On Linux the tray requires a compatible StatusNotifier watcher and the user's session bus. If the desktop control is unavailable, use **Activity** or `./open-intelligence pause laptop` and `./open-intelligence resume laptop`.
 
 Studio handles one connection at a time. The integrated icon processes clicks between requests. To keep the control responsive during a long request, start Studio with `--headless` and run `./open-intelligence tray laptop` in another terminal in the same folder. The standalone control stays on the named profile.
