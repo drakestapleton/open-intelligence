@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text obBrokerOK "One reachable pair, wrong-address replay refused, retired ticket refused\n"
 fn obFixture r edit uchar 240 to void
   seed = new uchar 32 0

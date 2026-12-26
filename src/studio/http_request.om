@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note One origin, one HTTP/1.1 request, one response, close. Headers end at
 note byte 8192 at the latest. No transfer coding, upgrades or continuations.
 const wePort ulong 18180

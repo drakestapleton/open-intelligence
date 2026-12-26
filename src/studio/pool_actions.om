@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Management uses the same pinned OMPL01 chain and exclusive files as
 note the CLI. A stale page may never sign for a different profile or epoch.
 text wpCreate "/create"

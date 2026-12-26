@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note One request and reply have the same contract. Directions are selected
 note by the two local streams. A network transport must authenticate direction.
 text ppClosed "Stage rejected a replay or skipped position.\n"

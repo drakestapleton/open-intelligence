@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note An explicitly synthetic Llama-style test fixture. Each layer can be
 note regenerated independently without producing any other layer's weights.
 const TINY_DIM ulong 16

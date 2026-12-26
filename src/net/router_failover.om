@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Hot standby replays every committed position with the same input and
 note a separately pinned certificate. Only one verified result is committed.
 text nrStep "request position="

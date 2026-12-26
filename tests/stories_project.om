@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text stMaxErr "max absolute projection error in millionths (rounded up) "
 fn testProjection layer ulong g ulong a view f32 172 to f32
   b = new f32 172 0.0f32

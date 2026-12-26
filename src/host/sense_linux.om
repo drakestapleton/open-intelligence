@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Aggregate sensor readings only. A headless CPU worker can be admitted
 note as explicitly always-ready. An unknown idle state never means idle.
 text lsBat "/sys/class/power_supply/BAT"

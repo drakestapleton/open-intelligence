@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note The capture holds a 12-position exchange in either direction, plus retries.
 fn capHas data view uchar * pattern view uchar * to bool
   if gt len pattern len data

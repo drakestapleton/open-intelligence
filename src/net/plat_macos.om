@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Darwin sockaddr_in begins with sin_len, sin_family. Descriptors never
 note cross a wire. See compiler/network.om for the fixed operation table.
 fn osFamily to ulong

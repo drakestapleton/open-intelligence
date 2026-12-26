@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Single-sequence Llama 2 decoder. Absolute positions and layer ownership
 note stay local. Each worker has four 8-wide KV heads for eight query heads.
 global stKey f32 81920

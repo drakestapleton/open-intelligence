@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text tmKit "/System/Library/Frameworks/AppKit.framework/AppKit"
 text tmNS "NSApplication"
 text tmShared "sharedApplication"

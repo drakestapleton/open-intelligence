@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Observe a real job from the broker's perspective, without session keys.
 text storyOpening "Once upon a time"
 text storyCapture "Observed 24 protected stage records. No clear prompt, OMPP01, boundary vector, input IDs or logits in this capture.\n"

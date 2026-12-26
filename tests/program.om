@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text programCorrect "programs=4 SPIR-V cpu lanes=224 SM121 cpu lanes=112 Xe2 cpu lanes=112 bitwise=equal altered=61\n"
 fn testSm weights view uchar 2720 to int
   x = new f32 16 0.0f32

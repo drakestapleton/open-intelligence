@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text dbPass "local desktop bus Hello and GetId PASS, absent idle monitor refused\n"
 fn main to int
   p = new uchar 108 0

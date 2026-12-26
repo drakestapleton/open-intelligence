@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Every stage is checked locally against the independent ordered path.
 note A sampled job additionally replays the whole request with a fresh KV
 note cache, without using the selected platform's native inner loop.

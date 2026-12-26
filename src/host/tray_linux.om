@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text tiWatch "org.kde.StatusNotifierWatcher"
 text tiWatcher "/StatusNotifierWatcher"
 text tiItem "org.kde.StatusNotifierItem"

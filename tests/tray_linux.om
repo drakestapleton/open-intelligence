@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Runs only on a private bus under a separate QA directory. Connection
 note one is the actual tray. Connection two is a minimal watcher oracle.
 text ttRequest "RequestName"

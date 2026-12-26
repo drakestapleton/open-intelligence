@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text swLead "<p class=\"lead\">Start a story. A small Llama model writes the next few lines.</p>"
 text swSolo "<small>All five layers run on this computer.</small>"
 text swNeed "<small>Layer 2 needs a worker.</small>"

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Read the upstream checkpoint. Print canonical fragment lengths, digests
 note and inclusive source byte ranges for auditing a partial download.
 text stColon ":"

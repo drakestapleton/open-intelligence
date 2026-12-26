@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note One causal 4-layer test stream per worker. Each layer owns two KV
 note heads. Store by absolute layer and token so a parked range can replay.
 global tinyK f32 4096

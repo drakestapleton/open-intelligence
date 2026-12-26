@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note A detached witness for a Bazinga side store. No roster, public keys,
 note addresses, inputs or work units. The local OMPL chain is authoritative.
 text sealName "pool-seal"

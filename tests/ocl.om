@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text fakePass "OpenCL test slot PASS profiles=2 simulated lanes=32 faults=25 leaks=0\n"
 
 fn oclCase id ulong mode ulong failAt ulong to int

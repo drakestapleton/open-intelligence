@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Bind Zero-IP's fixed cells to the same local seeded crypto providers.
 note omega-droid-net returns 1 for X25519 success. Zero-IP expects 0.
 fn zxBase pub edit uchar 32 seed view uchar 32 to ulong

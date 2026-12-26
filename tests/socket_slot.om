@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 fn main to int
   b = new uchar 4128 0
   if ne nsPrimitive 99 b sub long 0 69

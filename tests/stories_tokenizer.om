@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text stProse "Once upon a time"
 text stInput "  A red hat.\n\t<0x41> isn't A."
 text stEmpty ""

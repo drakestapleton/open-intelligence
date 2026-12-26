@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Linked only in the separate local test executable. All aliases are
 note private synthetic profile names. The release has no injectable path.
 text testMouse "mouse"

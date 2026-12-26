@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Build-only static linker. Read a fresh pinned arm64 compiler unit.
 note Accept just the private 640-byte OM-2 frame ABI in neon_slot.om.
 note All new words are locally emitted by the pinned compiler back end.

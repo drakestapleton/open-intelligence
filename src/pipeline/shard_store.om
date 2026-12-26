@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Content-addressed canonical SafeTensors. The manifest pins the complete
 note file, not just its payload. No following remote names or supplied offsets.
 text tinyH0 "644e1342a5c8cc662d4bbdf972f78a1c3a2d88b2d88739ba8f3d1f7b1d5cf7c3"

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note SentencePiece-style byte-pair merges for the pinned tok512 vocabulary.
 note The vocab stays with the requester. A server never parses text or token IDs.
 global stTokPos ulong 512

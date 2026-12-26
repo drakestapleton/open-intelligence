@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text waNoGrant ""
 text waApi "/v1/chat/completions"
 text waModels "/v1/models"

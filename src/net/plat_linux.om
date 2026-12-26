@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Native seeded Linux transport. Address layout follows omega-droid-net.
 fn osFamily to ulong
   ret 2

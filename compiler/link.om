@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Bounded file IO and pinned instruction slot selection.
 text nlError "incompatible executable or native slot\n"
 global nlData uchar 8388608

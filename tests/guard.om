@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text igTestPass "battery 0..20 yields, 21..100 eligible, GPU at 80 yields, idle, thermal, offline CPU and unknown sensors PASS\n"
 text igClockPass "event to takeover under 100 ms, ns="
 fn testBatteryLimits to bool

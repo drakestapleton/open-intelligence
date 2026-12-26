@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Private build-time ABI for missing datagram and Darwin socket operations.
 note No raw pointers or system call numbers cross this boundary. The portable
 note object fails closed. See compiler/network.om for the exact attached body.

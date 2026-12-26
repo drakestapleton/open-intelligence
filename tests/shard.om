@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text shardPass " layer=2 bytes=2984 others=0 corrupt=61\n"
 fn main to int
   s = new uchar 2984 0

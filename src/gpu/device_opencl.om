@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Adapted from omega-mv gpu/spirv/opencl.om. This build uses only the
 note 21 fixed imports in icd_link.om. Slot 0 exposes this call's local buffer
 note during each blocking operation. Never retain its address across calls.

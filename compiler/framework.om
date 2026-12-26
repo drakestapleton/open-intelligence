@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Bring the two libSystem imports of seed/ng/src/a64.om:a6_macho to
 note the pinned OM-2 Mach-O layout. Extend the anonymous writable segment
 note by a page so the dyld pointers are separate from the seeded stack.

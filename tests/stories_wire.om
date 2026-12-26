@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text stWireOK "verified layer 2, 64 lanes, replay / wrong scope / altered ciphertext rejected\n"
 fn testStep chan edit uchar 448 to int
   h = new uchar 100 0

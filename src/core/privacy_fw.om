@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Called on decoded text before tokenization. No approval by the pool can grant local consent.
 const OI_INVITE ulong 0
 const OI_APPROVE ulong 1

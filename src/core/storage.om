@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Each local profile has a private seed and a single-writer, append-only history.
 note The first record is a genesis or a device-bound invite. Every successor is raw OMPL01.
 text seedSuffix ".seed"

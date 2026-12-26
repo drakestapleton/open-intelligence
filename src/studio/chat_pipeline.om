@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note cfg contains a bounded profile name, one public peer key and explicit
 note peer and bind addresses. Selection is process-local and never public.
 const WC_PEER ulong 48

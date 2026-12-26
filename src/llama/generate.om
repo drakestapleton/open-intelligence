@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Stream state is local to a single request. Prefill includes BOS.
 note Scores are emitted only by the explicit binary CLI diagnostic.
 const ST_LIMIT ulong 0

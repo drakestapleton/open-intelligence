@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note One journal per pool root. Reconstruct all balances from signatures.
 note A job occupies two immutable slots. Reserve before dispatch. Pay the
 note winner or refund the requester before any output leaves the coordinator.

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note The first and last positions use disjoint score spans. Flip each
 note bit of the last position with the activations held constant.
 text usPass "PASS token gate rejected all 1024 single-bit score changes, including non-winning lanes\n"

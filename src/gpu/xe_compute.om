@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Execute the locked, SIMD16 Xe2 Op 7 program on the host. Its EU data
 note layout uses 34 weight planes and 18 activation planes, 16 f32 per
 note plane. Each lane is one complete output row. The decoder does not

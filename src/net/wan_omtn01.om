@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Adapted from omega-droid-net/src/proto.om. One bounded UDP record per
 note OMTN01 message. No process-wide secret, relay target or wildcard trust.
 text ntMagic "OMTN"

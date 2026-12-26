@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text senHead "idle-ms battery gpu thermal warm-read-ns\n"
 text senSep " "
 fn main to int

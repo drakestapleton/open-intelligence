@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Shared text policy for Studio and the local model. Permit tabs and LF.
 fn jcUtf8 b view uchar * to bool
   p = ulong 0

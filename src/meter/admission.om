@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Offline OMHLV1 preflight from omega-halo/src/halo_ctl.om and
 note halo_policy_core.om. This checks evidence of admission only. Never
 note converts private credits into any public allowance or authorizes a job.

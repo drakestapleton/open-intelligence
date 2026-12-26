@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Studio has one request at a time. Only the operator can select a kit.
 note No URL, key, HTTP field or prompt is ever used as a local file path.
 text swEnable "--stories"

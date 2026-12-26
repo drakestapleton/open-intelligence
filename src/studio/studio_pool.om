@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text upTitle "Pools"
 text upCaption "Choose who can work with you and where each stage runs."
 text upDraft "Local only"

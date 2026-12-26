@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note A bounded client for the calling user's local desktop bus. No TCP,
 note descriptor passing, system bus, subscription or event collection.
 text dbHome "/run/user/"

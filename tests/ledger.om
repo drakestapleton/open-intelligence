@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text ldTestOK "OMDN01 signed payout, duplicate, balance, standby, quarantine and sampling PASS\n"
 fn ldExample event edit uchar 296 id ulong to void
   ntWipe event

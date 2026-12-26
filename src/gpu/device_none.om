@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note The portable static package never opens a GPU. Driver builds replace
 note this module at assembly time. Missing hardware must not impersonate it.
 fn deviceOpen id ulong platform ulong index ulong to bool

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Adapted from AIEN's network-scene.om. Sign vectors form a 4-cube.
 note A frame turns in XW and YZ, projects at W=4, applies yaw and pitch,
 note and projects again from Z=860. Units are tenths of an SVG view unit.

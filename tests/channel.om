@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text ncTest "Probe and session bound to verified pool, role, instance and tile\n"
 fn ncTestInit a edit uchar 448 b edit uchar 448 to void
   seed = new uchar 32 0

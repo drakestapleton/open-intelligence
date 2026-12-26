@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note The tile compiler implements two weighted 16 x 16 MXFP4 experts.
 note Represent each trained matrix as three ordered pairs of residuals.
 note Double each E8M0 scale and mix at one half to sum both experts.

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Bounded text-only Chat Completions subset. Decode the entire prompt
 note before screening or seeding. No raw request bytes enter an activation.
 text jcModel "model"

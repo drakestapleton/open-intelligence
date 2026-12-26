@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note One presentation per process. State 0 is unconfigured, 1 allows
 note participation subject to the idle guard, 2 is an operator hold.
 note Reject a click if its displayed profile or hold has since changed.

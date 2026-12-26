@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note A root endorsement binds one device to the entire checkpoint, including its issuer.
 note This is a membership record. It is not a signing seed or an authorization to share.
 fn invitationMessage m view uchar 65536 n ulong pk view uchar 32 msg edit uchar 65536 to ulong

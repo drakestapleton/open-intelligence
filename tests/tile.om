@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text tilePass "OM3C01 chip_profiles=8 recipe=7 E2M1=16 E4M3=256 tamper=61\n"
 fn main to int
   row = new uchar 24 0

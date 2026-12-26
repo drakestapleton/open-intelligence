@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Replay the exact tiny job without session keys. Compare both layer
 note boundaries at each position with every byte offset in the relay capture.
 text observation "12 positions, 24 encrypted stage records, no clear OMPP header, token sequence, logits or boundary vector\n"

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note A debit needs a signature from the member whose unit will be spent.
 note The signed grant fixes the manifest, session, both possible workers,
 note model, token, position count and layer range. Each is consumed once.

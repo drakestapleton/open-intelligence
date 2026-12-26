@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text ucLead "<p class=\"lead\">Run a sample through four layers. The test model returns token IDs.</p>"
 text ucSolo "<small>All four layers run on this computer.</small>"
 text ucPolicy "<small>Worker <code>"

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note This test slot has no driver imports. It models 64-bit handles and
 note enforces the argument shape and lifetime of one queue and its objects.
 const fakeBase ulong 0x5010000000

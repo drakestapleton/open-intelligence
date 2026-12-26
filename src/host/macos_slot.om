@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Local calls to macOS frameworks only. The linker replaces just this
 note function on Apple Silicon and checks its entire instruction sequence.
 fn macBridge op ulong frame edit uchar 4128 to ulong

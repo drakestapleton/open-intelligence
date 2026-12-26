@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Warm theme taken from the AIEN network page, with local accessibility variants.
 note AienOS monochrome mark and network-grain.webp are the original brand assets.
 note Mark SHA-256 df963eff31ad3d729a67813b557925b4f5652aed71ea795cb0d706db2957fd18

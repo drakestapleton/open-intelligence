@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text obPass "OMBG01 exact slots, canonical padding, role, tunnel type and signed endpoint checks passed\n"
 fn main to int
   peer = new uchar 32 0

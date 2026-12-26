@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Read only aggregate time and power metrics. No event tap, input
 note history, screenshots, administrator rights, device or fan controls.
 text msIdle "CGEventSourceSecondsSinceLastEventType"

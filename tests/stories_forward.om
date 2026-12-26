@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Compare all 48 positions including supplied prefix with the external oracle.
 fn testStory tok view uchar * ids view ulong 514 count ulong to int
   x = new f32 64 0.0f32

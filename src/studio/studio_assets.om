@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text uaCssPath "/studio.css"
 text uaTokenPath "/tokens.css"
 text uaLogoPath "/aienos-mark-white.svg"

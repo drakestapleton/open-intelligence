@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text jtGood "{\"model\":\"oi-tiny-1\", \"stream\":true,\"messages\":[{\"role\":\"system\",\"content\":\"Local\"},{\"content\":\"Red \\ud83c\\udf52\",\"role\":\"user\"}], \"stream_options\":{\"include_usage\":true}, \"max_completion_tokens\":8,\"temperature\":0.0,\"n\":1}"
 text jtValid "{\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}],\"model\":\"oi-tiny-1\"}"
 text jtInvalid "{\"model\":\"oi-tiny-1\",\"messages\":[{\"role\":\"user\",\"content\":\"\\ud800\"}]}"

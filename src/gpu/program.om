@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note The only accepted instructions are the embedded tilec bytes with their
 note catalogued SHA-256. Never parse a peer-supplied program or shader.
 global oiProgram ulong 2

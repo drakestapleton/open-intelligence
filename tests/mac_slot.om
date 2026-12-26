@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text msOK "Unavailable framework slot refused\n"
 fn main to int
   f = new uchar 4128 0

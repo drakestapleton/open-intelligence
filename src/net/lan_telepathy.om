@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Telepathy's unprivileged IPv4 UDP bearer. This application sends
 note authenticated inference traffic, never a raw memory capability.
 const lanPort ulong 8850

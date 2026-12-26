@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note One local veto before each tile stage and before returning its result.
 note 60 seconds quiet time for an idle-only contributor. The 85 C threshold
 note is omega-wattd's default ceiling. Only observations, no actuator writes.

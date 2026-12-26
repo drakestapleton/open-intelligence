@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note OMPL01. Arrays below are sized to the seeded Ed25519 message API.
 note An accepted head contains epoch, policy, admin count, member offset/count,
 note revocation offset/count, signer offset. All offsets follow length validation.

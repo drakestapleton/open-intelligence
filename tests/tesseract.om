@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text tcReport "PASS AIEN 16 vertices, four axes, 32 edges, 96 frames, closure and viewport\n"
 fn main to int
   if gt argcnt 1

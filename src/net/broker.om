@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Single pair relay. No pool seed or traffic keys. Broker local record
 note 0 seed, 32 three public keys, 128 boot nonce, 144 endpoints,
 note 160 signed endpoint nonces, 192 fd, 196 relay only, 197 capture,

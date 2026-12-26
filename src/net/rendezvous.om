@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Local channel tail. These bytes contain public endpoints, public pins
 note and a random per-pair ticket. They confer no right to a pool stage.
 const NC_ROUTE ulong 245

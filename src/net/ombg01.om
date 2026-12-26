@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note OMBG01, private inference profile 0x81. A 32-byte header and 1..88
 note fixed 16-byte slots as in droid_relay_ombg01.om. Type 5 carries a
 note single OMTN record. No unchecked next-hop field or cleartext frame.

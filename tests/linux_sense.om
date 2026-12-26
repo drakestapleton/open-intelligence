@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text lsTest "Linux aggregate channels and absent path PASS\n"
 text lsNone "/nonexistent/open-intelligence"
 fn main to int

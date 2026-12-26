@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text zxPass "OMZ1 signed hybrid handshake, transcript, identity, three hops, size, tamper and replay passed\n"
 fn zxTestHandshake bad bool to int
   cs = new uchar 32 0

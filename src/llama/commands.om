@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text stRunCmd "run"
 text stScoresCmd "--scores"
 text stAuditCmd "--audit"

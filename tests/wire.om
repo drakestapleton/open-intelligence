@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text ppPass "OMPP01 exact length, finite activations, 65536 half encodings, replay=77 tamper=61\n"
 fn halfGate to bool
   for i ulong 65536

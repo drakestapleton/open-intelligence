@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Shared OMBG01 and OMZ1 entry points for one non-local layer interval.
 note OMZ1 holds a single ephemeral circuit. Never mix it with a direct route.
 text stOnionCmd "--onion"

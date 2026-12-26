@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Each hop knows only the two configured, enrolled neighbors. Every
 note received endpoint and forwarded destination must agree with its pin.
 text nzCells "fixed cells received="

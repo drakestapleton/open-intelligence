@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Certified mixed-precision operation 7. Local rows are produced by the
 note compiler. Never accept a code or certificate path from an inference peer.
 text tileMagic "OM3C01"

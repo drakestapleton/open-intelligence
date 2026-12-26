@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text armRows " rows=8192 reference_delta_ulp=0\n"
 fn armInputs rows edit uchar 384 t ulong to void
   for j ulong 32

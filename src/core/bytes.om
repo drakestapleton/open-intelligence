@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note All variable length inputs are checked before obtaining typed slices.
 text digits16 "0123456789abcdef"
 text lf "\n"

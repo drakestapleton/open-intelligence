@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text whOk "HTTP/1.1 200 OK"
 text whBad "HTTP/1.1 400 Bad Request"
 text whNo "HTTP/1.1 403 Forbidden"

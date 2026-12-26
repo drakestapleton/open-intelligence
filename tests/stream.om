@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text swGood "PASS ephemeral credentials and isolated browser grants\n"
 text swServe "serve"
 fn main to int

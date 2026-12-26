@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0
+note SPDX-License-Identifier: MIT
 note Adapted from omega-mv/apps/omega-mesh/mesh_route.om (mr_ceil_div_u,
 note mr_calc_remote_us), seed/ng/memo/memo_policy.om (mp_is_profitable)
 note and apps/omega-mesh/mesh_verify.om (mv_spot_compare_output).

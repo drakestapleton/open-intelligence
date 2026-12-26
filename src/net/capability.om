@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Apply the intersection and required-bit checks of omega-resir's
 note resir_capgraph.om to the rights on one OMPL01 inference edge.
 note A member can request. A contributor can run or relay. The signed

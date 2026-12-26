@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text mtPass "PASS AppKit status item and two NSButton actions\n"
 text mtOpen "Status item active\n"
 text mtWho "owner"

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note A private circuit is a pair of fixed paths. One circuit per process.
 note The worker and the coordinator carry session keys. The two relays
 note peel one layer apiece and can only forward to the other pinned neighbor.

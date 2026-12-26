@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text uvTitle "Activity"
 text uvCaption "Verified work and local sharing controls."
 text uvBalance "Credits"

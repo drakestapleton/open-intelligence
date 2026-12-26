@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text stepsPass " steps=12 replay=77 reordered=77 tiles="
 fn main to int
   w = new uchar 10880 0

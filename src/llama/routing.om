@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note A request owns up to five disjoint spans and two channels per span.
 note Unassigned layers stay on the requester. Optional local replay loads
 note the remote spans too and checks every returned activation bit.

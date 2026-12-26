@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Local selection is explicit. Profile changes only at session admission.
 note Mode 1 interprets the actual compiler output without a physical GPU.
 global dispatchMode ulong 1

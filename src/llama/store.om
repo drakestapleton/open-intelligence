@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Six SafeTensors plus the original tokenizer. A particular layer's
 note contents are fixed, including its header. A failed import writes nothing.
 text stSHA0 "afce3af19419de2bd37f97812e76bb7f7e333ed4a2a65681db24d8585cc08dd1"

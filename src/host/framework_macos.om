@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Only fixed platform framework paths and names from this unit and the
 note menu-bar adapter reach the loader. No user or network entry points.
 text maQuartz "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"

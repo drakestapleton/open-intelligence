@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Output is derived from the greedy token IDs of the built-in probe.
 note It has no trained vocabulary. A token appears as t0 through t31.
 text wiModels "{\"object\":\"list\",\"data\":[{\"id\":\"oi-tiny-1\",\"object\":\"model\",\"created\":0,\"owned_by\":\"local\"}]}\n"

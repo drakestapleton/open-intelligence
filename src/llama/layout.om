@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note A single immutable model, Karpathy's stories260K. Its checkpoint uses the
 note version-zero Llama 2 layout. Read only the documented little-endian fields.
 note Source tensors occur in group order, then in layer order within a group.

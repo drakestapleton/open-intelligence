@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note One channel per participant. A channel is local state, never a wire image.
 note 0..135 profile, 136..223 C2S and S2C traffic keys, 224..239 request ID,
 note 240..243 fd, 244 tile, 245 route, 248..255 observed peer, 256..287

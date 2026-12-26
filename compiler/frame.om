@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Specialized callable form of gpu/tile/emit_a64.om, operation 7.
 note The caller owns a single 640-byte frame. Four rows share a 16-wide
 note activation. The inner decode, transpose and reduction are the actual

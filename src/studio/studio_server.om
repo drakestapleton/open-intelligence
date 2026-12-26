@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text wsHelp "  studio [PROFILE] [--stories DIRECTORY] [--port PORT] [--headless]  (loopback only, session key on first stdout line)\n  tray PROFILE  (independent desktop pause control)\n"
 text wsPort "--port"
 text wsTray "tray"

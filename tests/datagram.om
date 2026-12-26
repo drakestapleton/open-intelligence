@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text dgSample "127.0.0.1:8850"
 text dgBad "127.0.01.1:8850"
 text dgText "OMEGA-PROBE"

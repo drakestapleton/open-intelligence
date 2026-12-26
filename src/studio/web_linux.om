@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Use only the Linux socket builtins of the pinned seed. sendmsg
 note adds MSG_NOSIGNAL and permits MSG_DONTWAIT.
 fn whReuse fd int to bool

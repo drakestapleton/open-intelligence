@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note One trained-model dialect. The authenticated payload commits to the
 note exact checkpoint and tokenizer and to a specific ordered tiling.
 text stDialect "OI-Llama2-stories260K-Q8KV4-RoPE8-E2M1x6-RNE-ordered-v1/"

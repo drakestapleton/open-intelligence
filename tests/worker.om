@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 text workerPass "stage=1 range=[1,2) activation=61 replay=77 alternate-result=61\n"
 text alterAnswer "alter-output"
 text alterCert "alter-certificate"

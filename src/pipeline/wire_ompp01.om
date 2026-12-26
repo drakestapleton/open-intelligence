@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Checked against an independently constructed, local stage contract.
 note The digest covers every field and the activation. It is not a signature.
 text ppMagic "OMPP01"

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 fn nybble c uchar to uchar
   if and ge c 48 le c 57
     ret sub c 48

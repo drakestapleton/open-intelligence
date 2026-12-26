@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Darwin TCP via the same pinned network slot as UDP and the relay.
 fn whReuse fd int to bool
   f = new uchar 4128 0

@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Opt-in a64linux build, adapted from gpu/tile/run_gb10.om. Never
 note select a different board, change a binding, or launch provided code.
 note Fixed SM121 Op7, 16 rows, one warp. The last 16 threads exit in the
