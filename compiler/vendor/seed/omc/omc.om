@@ -17,7 +17,7 @@ note When the host refuses (enlarge's negative result, for example under prlimit
 note and the group grows in place to the largest size that fits; when not even one more entry fits, the unit
 note is error 14 with an omc-use record on stderr (full=1: the host refused) naming every group and the words
 note it held (a_full, a_rec). The static 128 MiB arena this replaces was sized by omc's image under the
-note smallest RLIMIT_AS omc runs under (the interplane-forge salvage compile, 268435456) and by the 16777216
+note smallest RLIMIT_AS omc runs under (the forge salvage compile, 268435456) and by the 16777216
 note elements of a sized pool (OMEGESE 9.4); a run-time pool is bounded by neither, and the image no longer
 note holds the arena.
 note a_rb / a_rw: a region's first word and the words it holds; a_rg its group; a_rm its elements per group
