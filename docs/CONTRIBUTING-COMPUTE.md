@@ -97,7 +97,7 @@ If the owner was interrupted during a reservation, stop the interrupted request,
 
 ## Public admission
 
-The [Open Humanity admission rules](https://interplane.io/drakestapleton/aien-architecture-mv) reserve public inference for admitted users. The starter runs locally and consumes no network quota. `verify-tier PROFILE TRUSTED_ISSUER_KEY < lease` checks the Halo OMHLV1 signature, issuer, device, validity times, tier, quota and quarantine fields. Pin the issuer through an independent trusted channel.
+The [Open Humanity admission rules](https://github.com/drakestapleton/aien-architecture-mv) reserve public inference for admitted users. The starter runs locally and consumes no network quota. `verify-tier PROFILE TRUSTED_ISSUER_KEY < lease` checks the Halo OMHLV1 signature, issuer, device, validity times, tier, quota and quarantine fields. Pin the issuer through an independent trusted channel.
 
 A lease cannot prove current unspent funds, stake or a live revocation check. Open Intelligence keeps public dispatch disabled pending the online admission and escrow service. The test pool is private. Combined onion and metered routing is also refused. A separate unmetered private pool can use [the encrypted two-relay route](TRANSPORT.md#optional-private-route).
 

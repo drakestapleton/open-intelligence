@@ -33,7 +33,7 @@ On Linux, set `OMC` to the AArch64 compiler from the `omega-mv` commit in [omc.l
 
 ## See the tile compiler at work
 
-Omega's [tile compiler](https://interplane.io/drakestapleton/omega-mv) chooses a schedule for each chip and emits code with a 96-byte resource certificate. All seven learned projections per layer of Stories260K use that compiler's tile operation by default. The four-layer test model uses the same operation. Arm builds execute the generated NEON kernel. You can also inspect the actual GPU programs and run them through CPU simulators.
+Omega's [tile compiler](https://github.com/drakestapleton/omega-mv) chooses a schedule for each chip and emits code with a 96-byte resource certificate. All seven learned projections per layer of Stories260K use that compiler's tile operation by default. The four-layer test model uses the same operation. Arm builds execute the generated NEON kernel. You can also inspect the actual GPU programs and run them through CPU simulators.
 
 ```sh
 build/host/open-intelligence tile local info

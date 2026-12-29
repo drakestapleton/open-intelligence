@@ -108,7 +108,7 @@ The native [proof source](../proofs/studio.evp) and [broken control](../proofs/s
 
 ## Credits
 
-Adapted from the [AIEN network page](https://www.aienos.com/network/) in [aienos.com](https://interplane.io/drakestapleton/aienos.com) at `b91763c8337b7d2d0e8437042d7334755846b643`. The Studio renderer projects the tesseract in seeded Omega and serves the original monochrome AienOS mark and the original `network-grain.webp` texture locally. The decorative orbits carry no traffic. The layer labels come from the current run.
+Adapted from the [AIEN network page](https://www.aienos.com/network/) in [aienos.com](https://github.com/drakestapleton/aienos.com) at `b91763c8337b7d2d0e8437042d7334755846b643`. The Studio renderer projects the tesseract in seeded Omega and serves the original monochrome AienOS mark and the original `network-grain.webp` texture locally. The decorative orbits carry no traffic. The layer labels come from the current run.
 
 AienOS website (aienos.com)
 Copyright 2024-2026 Drake Stapleton and AIEN Contributors

@@ -75,7 +75,7 @@ AEAD records use separate keys per direction and a bounded sequence number. Retr
 
 `pool-seal PROFILE` writes a 104-byte checkpoint signed by the owner. Its body is the little-endian eight-byte epoch and SHA-256 of the complete signed manifest, followed by the detached signature under the domain `Open Intelligence OMPL01 checkpoint v1`. `verify-seal PROFILE` reads it on standard input, verifies against the locally pinned owner and requires an exact current head. Sharing it reveals the epoch and a linkable digest. There is no automatic import or fallback to a remote root.
 
-A private [Bazinga](https://interplane.io/drakestapleton/bazinga) side store can carry these checkpoints. Pin the genesis first and verify the store and the checkpoint separately. Divergence requires a decision by the operator. A log grant cannot add a pool participant, change policy, create credits or settle a spend. `tests/checkpoint.sh` accepts `BAZINGA=/absolute/path/to/checkout` with a native `bin/zinga`. It uses disposable roots and the upstream test OMRC fixture only for the isolated transport test. A real admission needs its own applicable evidence.
+A private [Bazinga](https://github.com/drakestapleton/bazinga) side store can carry these checkpoints. Pin the genesis first and verify the store and the checkpoint separately. Divergence requires a decision by the operator. A log grant cannot add a pool participant, change policy, create credits or settle a spend. `tests/checkpoint.sh` accepts `BAZINGA=/absolute/path/to/checkout` with a native `bin/zinga`. It uses disposable roots and the upstream test OMRC fixture only for the isolated transport test. A real admission needs its own applicable evidence.
 
 ## Source and verification
 
