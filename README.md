@@ -105,4 +105,4 @@ Set `EV` to the directory containing the pinned native Evidentia store and versi
 
 Read the [pool checks](docs/evidence/m1/RECEIPT.md), [four-worker comparison](docs/evidence/m2/RECEIPT.md), [two-machine results](docs/evidence/m3/RECEIPT.md), [contribution checks](docs/evidence/m4/RECEIPT.md) and [Studio results](docs/evidence/m5/RECEIPT.md) for the tested inputs and hardware limits. The [release receipt](docs/evidence/m6/RECEIPT.md) records the 20% handoff, physical model split, failed attempts and [archive checksums](docs/evidence/m6/RECEIPT.md#archive-checksums). See [the reproduction guide](docs/STORIES.md#reproduction) for the complete model checks and packaging commands.
 
-See [contributors](CONTRIBUTORS.md), [license](LICENSE), and [notice](NOTICE).
+See [license](LICENSE) and [notice](NOTICE).
