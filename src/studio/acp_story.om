@@ -1,0 +1,87 @@
+note SPDX-License-Identifier: MIT
+note The local story model as an agent inside an editor, over the vendored ACP unit.
+note Everything runs on this computer. Each message starts a new story.
+global aiState ulong 1
+text aiCmd "acp"
+text aiHelp "  acp DIRECTORY [COUNT]  (story agent for an editor, Agent Client Protocol on stdin and stdout)\n"
+text aiInfo "\"name\":\"open-intelligence\",\"title\":\"Open Intelligence\",\"version\":\"0.1.0-alpha\""
+text aiLong "This small model reads up to 512 bytes, including the text it adds. Send a shorter opening."
+text aiPrivate "This looks like it contains a private key, an access token, a private path or unreadable characters, so it was not given to the model. Remove it and try again."
+
+fn acaReady ms ulong to long
+  ret osPoll 0 1 ms
+end
+
+fn acaInfo to void
+  acPuts aiInfo
+end
+
+note Called for each finished piece of text. A cancelled turn stops the model.
+fn aiPiece piece view uchar * to bool
+  acChunk piece
+  if eq acWait 0 0 1
+    put aiState 0 1
+    ret false
+  end
+  ret eq get acSt AQ_LOST 0
+end
+
+fn acaPrompt t view uchar * to int
+  if gt len t 512
+    acChunk aiLong
+    ret AC_REFUSE
+  end
+  if not wcAllowed t
+    acChunk aiPrivate
+    ret AC_REFUSE
+  end
+  cfg = new uchar 128 0
+  outbuf = new uchar 4096 0
+  for i ulong 8
+    put swOutput i 0
+  end
+  put swOutput SW_MODE 3
+  put aiState 0 0
+  limit = ulong 128
+  if eq argcnt 4
+    limit = optNum 3 ST_CONTEXT
+  end
+  stOptions limit false
+  rc = swRequest cfg t outbuf
+  ntWipe outbuf
+  put swOutput SW_MODE 0
+  if eq get aiState 0 1
+    ret AC_CANCEL
+  end
+  if eq rc 64
+    acChunk aiLong
+    ret AC_REFUSE
+  end
+  if ne rc 0
+    ret AC_ERROR
+  end
+  if eq get stResult ST_STOPPED 0
+    ret AC_LIMIT
+  end
+  ret AC_DONE
+end
+
+fn aiRun to int
+  if or lt argcnt 3 gt argcnt 4
+    ret 64
+  end
+  if eq argcnt 4
+    n = optNum 3 ST_CONTEXT
+    if or eq n 0 gt n ST_CONTEXT
+      ret 64
+    end
+  end
+  if not tileLocal
+    ret 69
+  end
+  rc = swKit 2
+  if ne rc 0
+    ret 1
+  end
+  ret acServe
+end

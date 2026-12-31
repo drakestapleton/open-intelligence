@@ -1,0 +1,1026 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note protocol/acp/acp.om: Agent Client Protocol 1 over stdin and stdout, for one program that
+note answers one message at a time. The program that includes this unit supplies
+note   acaReady ms   wait up to ms for input on stdin (0 timeout, above 0 readable, below 0 error)
+note   acaInfo       write the members of agentInfo with acPuts
+note   acaPrompt t   answer the prompt t and return an AC_ stop value
+note and calls acServe. While it works it may call acChunk, acAsk and acWait.
+note A message is checked in full (JSON, UTF-8, surrogate pairs, repeated keys) before any of it
+note is used. A position of 0 means absent: byte 0 of acMsg is always a space.
+
+const AC_CAP ulong 1048576
+const AC_KEYS ulong 4096
+const AC_END ulong 1114112
+const AC_BAD ulong 1114113
+const AC_CODE ulong 2097151
+const AC_NONE ulong 18446744073709551615
+const AC_DONE int 0
+const AC_CANCEL int 1
+const AC_REFUSE int 2
+const AC_LIMIT int 3
+const AC_ERROR int 4
+
+note acSt: queued bytes, end of input, bytes already looked at, reply bytes, write failed,
+note sessions opened, questions asked, length of the current session id
+const AQ_HAVE ulong 0
+const AQ_EOF ulong 1
+const AQ_SEEN ulong 2
+const AQ_OUT ulong 3
+const AQ_LOST ulong 4
+const AQ_SESS ulong 5
+const AQ_ASK ulong 6
+const AQ_SID ulong 7
+global acSt ulong 8
+global acIn uchar 1048576
+global acMsg uchar 1048577
+global acText uchar 1048577
+global acOut uchar 4096
+global acKey ulong 4096
+global acSid uchar 32
+
+text acTrue "true"
+text acFalse "false"
+text acNull "null"
+text acHexits "0123456789abcdef"
+text ackId "id"
+text ackRpc "jsonrpc"
+text ackMethod "method"
+text ackParams "params"
+text ackResult "result"
+text ackError "error"
+text ackVer "protocolVersion"
+text ackCwd "cwd"
+text ackMcp "mcpServers"
+text ackSess "sessionId"
+text ackPrompt "prompt"
+text ackType "type"
+text ackText "text"
+text ackName "name"
+text ackUri "uri"
+text ackOut "outcome"
+text ackOpt "optionId"
+text acvTwo "2.0"
+text acvLink "resource_link"
+text acvPick "selected"
+text acvYes "yes"
+text acmInit "initialize"
+text acmNew "session/new"
+text acmPrompt "session/prompt"
+text acmCancel "session/cancel"
+text acoReply "{\"jsonrpc\":\"2.0\",\"id\":"
+text acoResult ",\"result\":"
+text acoError ",\"error\":{\"code\":-"
+text acoMsg ",\"message\":\""
+text acoErrEnd "\"}}\n"
+text acoInit "{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":false,\"promptCapabilities\":{\"image\":false,\"audio\":false,\"embeddedContext\":false}},\"authMethods\":[],\"agentInfo\":{"
+text acoInitE "}}}\n"
+text acoSess "{\"sessionId\":\""
+text acoStop "{\"stopReason\":\""
+text acoEnd "\"}}\n"
+text acoUpd "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\""
+text acoChunk "\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\""
+text acoChunkE "\"}}}}\n"
+text acoAsk "{\"jsonrpc\":\"2.0\",\"id\":\"ask-"
+text acoAsk2 "\",\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\""
+text acoAsk3 "\",\"toolCall\":{\"toolCallId\":\"ask-"
+text acoAsk4 "\",\"kind\":\"fetch\",\"status\":\"pending\",\"title\":\""
+text acoAsk5 "\"},\"options\":[{\"optionId\":\"yes\",\"name\":\"Allow once\",\"kind\":\"allow_once\"},{\"optionId\":\"no\",\"name\":\"Do not send\",\"kind\":\"reject_once\"}]}}\n"
+text acAskId "ask-"
+text acSidId "s-"
+text acsDone "end_turn"
+text acsCancel "cancelled"
+text acsRefuse "refusal"
+text acsLimit "max_tokens"
+text aceParse "Parse error"
+text aceReq "Invalid Request"
+text aceMeth "Method not found"
+text acePar "Invalid params"
+text aceInt "Internal error"
+text acFFFD "�"
+
+fn acAt b view uchar * p ulong to uchar
+  if ge p len b
+    ret 0
+  end
+  ret get b p
+end
+
+fn acWs b view uchar * p ulong to ulong
+  while lt p len b bound 2097152
+    c = get b p
+    if not or or eq c 32 eq c 9 or eq c 10 eq c 13
+      break
+    end
+    p = add p 1
+  end
+  ret p
+end
+
+fn acHex4 b view uchar * p ulong to ulong
+  v = ulong 0
+  for i ulong 4
+    c = ulong acAt b add p i
+    x = ulong 16
+    if and ge c 48 le c 57
+      x = sub c 48
+    end
+    if and ge or c 32 97 le or c 32 102
+      x = sub or c 32 87
+    end
+    if eq x 16
+      ret AC_NONE
+    end
+    v = or shl v 4 x
+  end
+  ret v
+end
+
+note Decoders return the code point in the low 21 bits and the next position above bit 32.
+fn acU8 b view uchar * p ulong to ulong
+  c = ulong acAt b p
+  n = ulong 0
+  v = c
+  low = ulong 0
+  if and ge c 194 le c 223
+    n = 1
+    v = and c 31
+    low = 128
+  end
+  if and ge c 224 le c 239
+    n = 2
+    v = and c 15
+    low = 2048
+  end
+  if and ge c 240 le c 244
+    n = 3
+    v = and c 7
+    low = 65536
+  end
+  if and eq n 0 ge c 128
+    ret AC_BAD
+  end
+  for i ulong n bound 3
+    x = ulong acAt b add add p 1 i
+    if ne and x 192 128
+      ret AC_BAD
+    end
+    v = or shl v 6 and x 63
+  end
+  if or lt v low or gt v 1114111 eq shr v 11 27
+    ret AC_BAD
+  end
+  ret or v shl add add p 1 n 32
+end
+
+fn acEscape b view uchar * p ulong to ulong
+  c = acAt b p
+  v = ulong 0
+  if or eq c 34 or eq c 47 eq c 92
+    v = ulong c
+  end
+  if eq c 98
+    v = 8
+  end
+  if eq c 102
+    v = 12
+  end
+  if eq c 110
+    v = 10
+  end
+  if eq c 114
+    v = 13
+  end
+  if eq c 116
+    v = 9
+  end
+  if ne v 0
+    ret or v shl add p 1 32
+  end
+  if ne c 117
+    ret AC_BAD
+  end
+  v = acHex4 b add p 1
+  p = add p 5
+  if or eq v AC_NONE eq shr v 10 55
+    ret AC_BAD
+  end
+  if eq shr v 10 54
+    if or ne acAt b p 92 ne acAt b add p 1 117
+      ret AC_BAD
+    end
+    low = acHex4 b add p 2
+    if ne shr low 10 55
+      ret AC_BAD
+    end
+    v = add 65536 or shl and v 1023 10 and low 1023
+    p = add p 6
+  end
+  ret or v shl p 32
+end
+
+fn acCh b view uchar * p ulong to ulong
+  c = acAt b p
+  if eq c 34
+    ret or AC_END shl add p 1 32
+  end
+  if lt c 32
+    ret AC_BAD
+  end
+  if eq c 92
+    ret acEscape b add p 1
+  end
+  ret acU8 b p
+end
+
+fn acStr b view uchar * p ulong to ulong
+  if ne acAt b p 34
+    ret 0
+  end
+  p = add p 1
+  while lt p len b bound 2097152
+    r = acCh b p
+    if eq r AC_BAD
+      ret 0
+    end
+    p = shr r 32
+    if eq and r AC_CODE AC_END
+      ret p
+    end
+  end
+  ret 0
+end
+
+fn acDigits b view uchar * p ulong to ulong
+  while lt p len b bound 2097152
+    c = get b p
+    if or lt c 48 gt c 57
+      break
+    end
+    p = add p 1
+  end
+  ret p
+end
+
+fn acNumber b view uchar * p ulong to ulong
+  if eq acAt b p 45
+    p = add p 1
+  end
+  q = add p 1
+  if ne acAt b p 48
+    q = acDigits b p
+  end
+  if eq q p
+    ret 0
+  end
+  if eq acAt b q 46
+    p = add q 1
+    q = acDigits b p
+    if eq q p
+      ret 0
+    end
+  end
+  if eq or acAt b q 32 101
+    p = add q 1
+    if or eq acAt b p 43 eq acAt b p 45
+      p = add p 1
+    end
+    q = acDigits b p
+    if eq q p
+      ret 0
+    end
+  end
+  ret q
+end
+
+fn acLit b view uchar * p ulong word view uchar * to ulong
+  for i ulong len word bound 32
+    if ne acAt b add p i get word i
+      ret 0
+    end
+  end
+  ret add p len word
+end
+
+fn acScalar b view uchar * p ulong to ulong
+  c = acAt b p
+  if eq c 34
+    ret acStr b p
+  end
+  if eq c 116
+    ret acLit b p acTrue
+  end
+  if eq c 102
+    ret acLit b p acFalse
+  end
+  if eq c 110
+    ret acLit b p acNull
+  end
+  ret acNumber b p
+end
+
+note Two keys are the same if their decoded text is the same.
+fn acSame b view uchar * x ulong y ulong to bool
+  x = add x 1
+  y = add y 1
+  while lt x len b bound 2097152
+    r = acCh b x
+    s = acCh b y
+    if ne and r AC_CODE and s AC_CODE
+      ret false
+    end
+    if eq and r AC_CODE AC_END
+      ret true
+    end
+    x = shr r 32
+    y = shr s 32
+  end
+  ret false
+end
+
+note Check one key and its colon. Return the position of the value.
+fn acMember b view uchar * p ulong first ulong keys ulong to ulong
+  q = acStr b p
+  if or eq q 0 ge keys AC_KEYS
+    ret 0
+  end
+  for i ulong sub keys first bound 4096
+    if acSame b get acKey add first i p
+      ret 0
+    end
+  end
+  put acKey keys p
+  q = acWs b q
+  if ne acAt b q 58
+    ret 0
+  end
+  ret acWs b add q 1
+end
+
+note Close every container that ends at p. Return the position of the next comma, or the end.
+fn acClose b view uchar * p ulong kind view uchar 64 base view ulong 64 lv edit ulong 2 to ulong
+  while le p len b bound 2097152
+    p = acWs b p
+    d = get lv 0
+    if eq d 0
+      if ne p len b
+        ret AC_NONE
+      end
+      ret p
+    end
+    c = acAt b p
+    if eq c 44
+      ret p
+    end
+    if ne c add get kind sub d 1 2
+      ret AC_NONE
+    end
+    put lv 0 sub d 1
+    put lv 1 get base sub d 1
+    p = add p 1
+  end
+  ret AC_NONE
+end
+
+note lv holds the depth and the number of keys in the objects that are open.
+fn acCheck b view uchar * p ulong to bool
+  kind = new uchar 64 0
+  base = new ulong 64 0
+  lv = new ulong 2 0
+  while lt p len b bound 2097152
+    c = acAt b p
+    d = get lv 0
+    if or eq c 123 eq c 91
+      if eq d 64
+        ret false
+      end
+      put kind d c
+      put base d get lv 1
+      put lv 0 add d 1
+      q = acWs b add p 1
+      if ne acAt b q add c 2
+        p = q
+        if eq c 123
+          p = acMember b q get lv 1 get lv 1
+          put lv 1 add get lv 1 1
+          if eq p 0
+            ret false
+          end
+        end
+        continue
+      end
+      p = q
+    else
+      p = acScalar b p
+      if eq p 0
+        ret false
+      end
+    end
+    p = acClose b p kind base lv
+    if eq p AC_NONE
+      ret false
+    end
+    d = get lv 0
+    if eq d 0
+      ret true
+    end
+    p = acWs b add p 1
+    if eq get kind sub d 1 123
+      p = acMember b p get base sub d 1 get lv 1
+      put lv 1 add get lv 1 1
+      if eq p 0
+        ret false
+      end
+    end
+  end
+  ret false
+end
+
+note The functions below read messages that passed acCheck.
+fn acSkip b view uchar * p ulong to ulong
+  c = acAt b p
+  if not or eq c 123 eq c 91
+    ret acScalar b p
+  end
+  d = ulong 0
+  while lt p len b bound 2097152
+    c = get b p
+    if eq c 34
+      p = acStr b p
+      continue
+    end
+    p = add p 1
+    if or eq c 123 eq c 91
+      d = add d 1
+    end
+    if or eq c 125 eq c 93
+      d = sub d 1
+      if eq d 0
+        break
+      end
+    end
+  end
+  ret p
+end
+
+fn acIs b view uchar * p ulong word view uchar * to bool
+  if ne acAt b p 34
+    ret false
+  end
+  p = add p 1
+  for i ulong len word bound 128
+    r = acCh b p
+    if ne and r AC_CODE ulong get word i
+      ret false
+    end
+    p = shr r 32
+  end
+  ret eq acAt b p 34
+end
+
+fn acGet b view uchar * o ulong key view uchar * to ulong
+  if ne acAt b o 123
+    ret 0
+  end
+  p = acWs b add o 1
+  while eq acAt b p 34 bound 1048576
+    v = acWs b add acWs b acStr b p 1
+    if acIs b p key
+      ret v
+    end
+    p = acWs b acSkip b v
+    if eq acAt b p 44
+      p = acWs b add p 1
+    end
+  end
+  ret 0
+end
+
+fn acAdd n ulong c ulong to ulong
+  if ge n len acText
+    ret n
+  end
+  put acText n uchar c
+  ret add n 1
+end
+
+note Append a decoded string to acText. Decoded text is never longer than its JSON.
+fn acCopy b view uchar * p ulong n ulong to ulong
+  p = add p 1
+  while lt p len b bound 2097152
+    r = acCh b p
+    v = and r AC_CODE
+    if eq v AC_END
+      break
+    end
+    p = shr r 32
+    if lt v 128
+      n = acAdd n v
+      continue
+    end
+    if lt v 2048
+      n = acAdd n or 192 shr v 6
+    else
+      if lt v 65536
+        n = acAdd n or 224 shr v 12
+      else
+        n = acAdd n or 240 shr v 18
+        n = acAdd n or 128 and shr v 12 63
+      end
+      n = acAdd n or 128 and shr v 6 63
+    end
+    n = acAdd n or 128 and v 63
+  end
+  ret n
+end
+
+fn acFlush to void
+  n = get acSt AQ_OUT
+  i = ulong 0
+  while lt i n bound 4096
+    k = write 1 acOut i sub n i
+    if le k 0
+      put acSt AQ_LOST 1
+      break
+    end
+    i = add i ulong k
+  end
+  put acSt AQ_OUT 0
+end
+
+fn acPut c uchar to void
+  if eq get acSt AQ_OUT len acOut
+    acFlush
+  end
+  put acOut get acSt AQ_OUT c
+  put acSt AQ_OUT add get acSt AQ_OUT 1
+end
+
+fn acPuts s view uchar * to void
+  for i ulong len s bound 1048577
+    acPut get s i
+  end
+end
+
+fn acDec v ulong to void
+  d = new uchar 20 0
+  p = ulong 20
+  while true bound 20
+    p = sub p 1
+    put d p uchar add 48 rem v 10
+    v = div v 10
+    if eq v 0
+      break
+    end
+  end
+  acPuts part d p sub 20 p
+end
+
+note Write text inside a JSON string. Damaged UTF-8 becomes U+FFFD, so a reply is always valid.
+fn acSay s view uchar * to void
+  p = ulong 0
+  while lt p len s bound 1048577
+    c = get s p
+    if ge c 128
+      r = acU8 s p
+      if eq r AC_BAD
+        acPuts acFFFD
+        p = add p 1
+      else
+        q = shr r 32
+        acPuts part s p sub q p
+        p = q
+      end
+      continue
+    end
+    p = add p 1
+    if or eq c 34 eq c 92
+      acPut 92
+    end
+    if lt c 32
+      acPut 92
+      if eq c 10
+        acPut 110
+      else
+        acPut 117
+        acPut 48
+        acPut 48
+        acPut get acHexits ulong shr c 4
+        acPut get acHexits ulong and c 15
+      end
+    else
+      acPut c
+    end
+  end
+end
+
+note Repeat the request id exactly as it was sent.
+fn acReply b view uchar * id ulong to void
+  acPuts acoReply
+  if eq id 0
+    acPuts acNull
+  else
+    acPuts part b id sub acSkip b id id
+  end
+end
+
+fn acFail b view uchar * id ulong code ulong why view uchar * to void
+  acReply b id
+  acPuts acoError
+  acDec code
+  acPuts acoMsg
+  acPuts why
+  acPuts acoErrEnd
+end
+
+fn acFill to bool
+  n = get acSt AQ_HAVE
+  k = read 0 acIn n sub AC_CAP n
+  if le k 0
+    put acSt AQ_EOF 1
+    ret false
+  end
+  put acSt AQ_HAVE add n ulong k
+  ret true
+end
+
+fn acLine p ulong to ulong
+  n = get acSt AQ_HAVE
+  while lt p n bound 1048576
+    if eq get acIn p 10
+      ret p
+    end
+    p = add p 1
+  end
+  ret AC_NONE
+end
+
+fn acDrop n ulong to void
+  k = sub get acSt AQ_HAVE n
+  for i ulong k bound 1048576
+    put acIn i get acIn add n i
+  end
+  put acSt AQ_HAVE k
+  put acSt AQ_SEEN 0
+end
+
+fn acTake n ulong to ulong
+  put acMsg 0 32
+  for i ulong n bound 1048576
+    put acMsg add i 1 get acIn i
+  end
+  if lt n get acSt AQ_HAVE
+    acDrop add n 1
+  else
+    acDrop n
+  end
+  ret add n 1
+end
+
+note Move the next line to acMsg and return its length, 0 at the end of input,
+note or AC_NONE if the line was longer than the queue.
+fn acNext to ulong
+  over = false
+  p = ulong 0
+  while eq get acSt AQ_LOST 0 bound 9223372036854775807
+    e = acLine p
+    if ne e AC_NONE
+      if over
+        acDrop add e 1
+        ret AC_NONE
+      end
+      ret acTake e
+    end
+    p = get acSt AQ_HAVE
+    if or over eq p AC_CAP
+      over = true
+      put acSt AQ_HAVE 0
+      p = 0
+    end
+    if not acFill
+      if over
+        ret AC_NONE
+      end
+      if eq p 0
+        ret 0
+      end
+      ret acTake p
+    end
+  end
+  ret 0
+end
+
+fn acOwn b view uchar * p ulong lead view uchar * v ulong to bool
+  if ne acAt b p 34
+    ret false
+  end
+  p = add p 1
+  for i ulong len lead bound 8
+    if ne acAt b add p i get lead i
+      ret false
+    end
+  end
+  p = add p len lead
+  n = ulong 0
+  if or lt acAt b p 49 gt acAt b p 57
+    ret false
+  end
+  q = acDigits b p
+  if or gt sub q p 19 ne acAt b q 34
+    ret false
+  end
+  while lt p q bound 19
+    n = add mul n 10 ulong sub get b p 48
+    p = add p 1
+  end
+  ret eq n v
+end
+
+note 1 the client cancels this turn, 2 it allows question ask, 3 it does not.
+fn acSignal b view uchar * ask ulong to ulong
+  o = acWs b 0
+  if ge o len b
+    ret 0
+  end
+  if not acCheck b o
+    ret 0
+  end
+  m = acGet b o ackMethod
+  if ne m 0
+    p = acGet b o ackParams
+    if and ne p 0 acIs b m acmCancel
+      if acIs b acGet b p ackSess part acSid 0 get acSt AQ_SID
+        ret 1
+      end
+    end
+    ret 0
+  end
+  if eq ask 0
+    ret 0
+  end
+  if not acOwn b acGet b o ackId acAskId ask
+    ret 0
+  end
+  r = acGet b o ackResult
+  if eq r 0
+    ret 3
+  end
+  r = acGet b r ackOut
+  if eq r 0
+    ret 3
+  end
+  if and acIs b acGet b r ackOut acvPick acIs b acGet b r ackOpt acvYes
+    ret 2
+  end
+  ret 3
+end
+
+fn acLook ask ulong to ulong
+  while true bound 1048577
+    p = get acSt AQ_SEEN
+    e = acLine p
+    if eq e AC_NONE
+      break
+    end
+    put acSt AQ_SEEN add e 1
+    r = acSignal part acIn p sub e p ask
+    if ne r 0
+      ret r
+    end
+  end
+  ret 0
+end
+
+note Look for a cancellation, or for the answer to question ask, for up to ms. Other messages stay
+note queued for later. With a time to wait, a client that has gone away counts as a cancellation.
+fn acWait ask ulong ms ulong to ulong
+  r = acLook ask
+  if ne r 0
+    ret r
+  end
+  gone = ulong 1
+  if eq ms 0
+    gone = 0
+  end
+  if or eq get acSt AQ_EOF 1 eq get acSt AQ_HAVE AC_CAP
+    ret gone
+  end
+  if le acaReady ms 0
+    ret 0
+  end
+  if not acFill
+    ret gone
+  end
+  ret acLook ask
+end
+
+fn acChunk s view uchar * to void
+  acPuts acoUpd
+  acPuts part acSid 0 get acSt AQ_SID
+  acPuts acoChunk
+  acSay s
+  acPuts acoChunkE
+  acFlush
+end
+
+note Ask the person before something leaves this computer. Return 1 cancelled, 2 allowed, 3 not.
+fn acAsk title view uchar * to ulong
+  n = add get acSt AQ_ASK 1
+  put acSt AQ_ASK n
+  acPuts acoAsk
+  acDec n
+  acPuts acoAsk2
+  acPuts part acSid 0 get acSt AQ_SID
+  acPuts acoAsk3
+  acDec n
+  acPuts acoAsk4
+  acSay title
+  acPuts acoAsk5
+  acFlush
+  r = ulong 0
+  while eq r 0 bound 9223372036854775807
+    r = acWait n 60000
+  end
+  ret r
+end
+
+note Join the blocks with line feeds. A linked file arrives as [name](uri). Return 0 for a block
+note this agent did not offer to read, so that nothing is left out unnoticed.
+fn acBlocks b view uchar * p ulong to ulong
+  n = ulong 0
+  if ne acAt b p 91
+    ret 0
+  end
+  p = acWs b add p 1
+  while eq acAt b p 123 bound 1048576
+    t = acGet b p ackType
+    v = acGet b p ackText
+    if acIs b t acvLink
+      v = acGet b p ackName
+      u = acGet b p ackUri
+      if or ne acAt b v 34 ne acAt b u 34
+        ret 0
+      end
+      n = acAdd n 91
+      n = acCopy b v n
+      n = acAdd acAdd n 93 40
+      n = acCopy b u n
+      n = acAdd n 41
+    else
+      if or not acIs b t ackText ne acAt b v 34
+        ret 0
+      end
+      n = acCopy b v n
+    end
+    p = acWs b acSkip b p
+    if ne acAt b p 44
+      break
+    end
+    n = acAdd n 10
+    p = acWs b add p 1
+  end
+  if ne acAt b p 93
+    ret 0
+  end
+  ret n
+end
+
+fn acPrompt b view uchar * id ulong p ulong to void
+  s = acGet b p ackSess
+  found = ulong 0
+  for i ulong get acSt AQ_SESS bound 1048576
+    if acOwn b s acSidId add i 1
+      found = add i 1
+      break
+    end
+  end
+  n = ulong 0
+  if ne found 0
+    n = acBlocks b acGet b p ackPrompt
+  end
+  if eq n 0
+    acFail b id 32602 acePar
+    ret
+  end
+  k = sub sub acStr b s s 2
+  for i ulong k bound 32
+    put acSid i get b add add s 1 i
+  end
+  put acSt AQ_SID k
+  r = AC_CANCEL
+  if ne acWait 0 0 1
+    r = acaPrompt part acText 0 n
+  end
+  if eq r AC_ERROR
+    acFail b id 32603 aceInt
+    ret
+  end
+  acReply b id
+  acPuts acoResult
+  acPuts acoStop
+  if eq r AC_DONE
+    acPuts acsDone
+  end
+  if eq r AC_CANCEL
+    acPuts acsCancel
+  end
+  if eq r AC_REFUSE
+    acPuts acsRefuse
+  end
+  if eq r AC_LIMIT
+    acPuts acsLimit
+  end
+  acPuts acoEnd
+end
+
+fn acCall b view uchar * id ulong m ulong p ulong to void
+  if acIs b m acmInit
+    v = acGet b p ackVer
+    q = acDigits b v
+    if or eq v 0 or eq q v or gt sub q v 5 ne q acSkip b v
+      acFail b id 32602 acePar
+      ret
+    end
+    acReply b id
+    acPuts acoResult
+    acPuts acoInit
+    acaInfo
+    acPuts acoInitE
+    ret
+  end
+  if acIs b m acmNew
+    v = acGet b p ackCwd
+    s = acGet b p ackMcp
+    c = acAt b s
+    if or ne acAt b v 34 or ne and acCh b add v 1 AC_CODE 47 and ne s 0 ne c 91
+      acFail b id 32602 acePar
+      ret
+    end
+    n = add get acSt AQ_SESS 1
+    put acSt AQ_SESS n
+    acReply b id
+    acPuts acoResult
+    acPuts acoSess
+    acPuts acSidId
+    acDec n
+    acPuts acoEnd
+    ret
+  end
+  if acIs b m acmPrompt
+    acPrompt b id p
+    ret
+  end
+  acFail b id 32601 aceMeth
+end
+
+fn acHandle b view uchar * to void
+  o = acWs b 1
+  if and eq acAt b 1 239 and eq acAt b 2 187 eq acAt b 3 191
+    o = acWs b 4
+  end
+  if ge o len b
+    ret
+  end
+  if not acCheck b o
+    acFail b 0 32700 aceParse
+    ret
+  end
+  id = acGet b o ackId
+  c = acAt b id
+  if and ne id 0 not or eq c 34 or eq c 45 or eq c 110 and ge c 48 le c 57
+    id = 0
+    o = 0
+  end
+  if not acIs b acGet b o ackRpc acvTwo
+    acFail b id 32600 aceReq
+    ret
+  end
+  m = acGet b o ackMethod
+  if and eq m 0 ne 0 or acGet b o ackResult acGet b o ackError
+    ret
+  end
+  if ne acAt b m 34
+    acFail b id 32600 aceReq
+    ret
+  end
+  if eq id 0
+    ret
+  end
+  acCall b id m acGet b o ackParams
+end
+
+fn acServe to int
+  while true bound 9223372036854775807
+    n = acNext
+    if eq n 0
+      break
+    end
+    if eq n AC_NONE
+      acFail acMsg 0 32700 aceParse
+    else
+      acHandle part acMsg 0 n
+    end
+    acFlush
+  end
+  ret 0
+end

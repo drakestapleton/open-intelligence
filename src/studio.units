@@ -12,5 +12,7 @@ src/studio/studio_chat.om
 src/studio/studio_pool.om
 src/studio/studio_activity.om
 src/studio/studio_server.om
+src/vendor/acp/acp.om
+src/studio/acp_story.om
 src/studio/tesseract.om
 src/studio/network_scene.om

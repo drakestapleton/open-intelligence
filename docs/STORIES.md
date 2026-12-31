@@ -136,7 +136,7 @@ Physical Intel Arc and AMD execution is `NOT_RUN`. The physical GB10 gate is `BL
 
 ## Reproduction
 
-Set up the [build tools](../README.md#reproduce-the-checks). Use the pinned source files from [model.lock](../model.lock). Run `scripts/gate_all.sh TARGET 6` for the complete model suite. For individual checks run `6-kit`, `6-units`, `6-model`, `6-context`, `6-tiles`, `6-split`, `6-mixed`, `6-routes`, `6-private`, `6-web` and `6-stream` in order. QEMU evaluates each emitted GPU program offline and uses four emulated x86 CPU workers for the network replay. Native Arm runs the four simulators in separate network workers. Keep all tests within their bounded stages.
+Set up the [build tools](../README.md#reproduce-the-checks). Use the pinned source files from [model.lock](../model.lock). Run `scripts/gate_all.sh TARGET 6` for the complete model suite. For individual checks run `6-kit`, `6-units`, `6-model`, `6-context`, `6-tiles`, `6-split`, `6-mixed`, `6-routes`, `6-private`, `6-web`, `6-stream` and `6-acp` in order. QEMU evaluates each emitted GPU program offline and uses four emulated x86 CPU workers for the network replay. Native Arm runs the four simulators in separate network workers. Keep all tests within their bounded stages.
 
 The [Evidentia source](../proofs/stories.evp) covers the relation between deterministic local, remote and retry steps under the declared premises. Run `scripts/replay.sh stories` with `EV` set to the pinned Evidentia build. These abstract results depend on the step assumptions. They do not prove the arithmetic implementation, secrecy, device identity or compiler correctness.
 

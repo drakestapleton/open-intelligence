@@ -22,7 +22,7 @@ for f in stories260K.bin tok512.bin;do
   sha=$(awk -v key="$f" '$1==key {print $2}' model.lock)
   (cd "$src" && printf '%s  %s\n' "$sha" "$f" | shasum -a 256 -c -)
 done
-groups='kit units model context tiles split mixed routes private web stream'
+groups='kit units model context tiles split mixed routes private web stream acp'
 if test "$stage" = 6;then
   for group in $groups;do timeout -k 4 114 scripts/stories.sh "$arch" "6-$group";done
   echo "GATE M6 PASS $arch"
@@ -159,6 +159,8 @@ case "$stage" in
     timeout -k 4 94 tests/stories_network.sh "$app" "$kit" "${stage#6-}" ;;
   6-web)
     timeout -k 4 88 tests/stories_web.sh "$app" "$kit" ;;
+  6-acp)
+    timeout -k 4 88 tests/acp.sh "$app" "$kit" ;;
   *) exit 64 ;;
 esac
 echo "GATE M6 PASS $arch $stage"

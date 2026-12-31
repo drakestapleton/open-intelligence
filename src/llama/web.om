@@ -176,7 +176,8 @@ end
 note Group consecutive byte tokens if the next UTF-8 scalar is incomplete.
 note Output before the first successful step remains an ordinary HTTP error.
 fn swDelta output view uchar 4096 to bool
-  if ne get swOutput SW_MODE 1
+  mode = get swOutput SW_MODE
+  if and ne mode 1 ne mode 3
     ret true
   end
   pos = get swOutput SW_BYTES
@@ -186,6 +187,10 @@ fn swDelta output view uchar 4096 to bool
   end
   if not jcUtf8 part output pos sub endPos pos
     ret true
+  end
+  if eq mode 3
+    put swOutput SW_BYTES endPos
+    ret aiPiece part output pos sub endPos pos
   end
   fd = int get swOutput SW_FD
   if eq get swOutput SW_SENT 0

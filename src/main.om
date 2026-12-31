@@ -14,6 +14,7 @@ fn main to int
     say lhHelp
     say igHelp
     say wsHelp
+    say aiHelp
     ret 0
   end
   if optIs 1 cmdHelp
@@ -29,10 +30,14 @@ fn main to int
     say lhHelp
     say igHelp
     say wsHelp
+    say aiHelp
     ret 0
   end
   if optIs 1 stCmd
     ret stReport stCLI
+  end
+  if optIs 1 aiCmd
+    ret report aiRun
   end
   if optIs 1 waStudio
     ret report wsRun
