@@ -1,4 +1,4 @@
-# Omega, the language of *Open Intelligence.*
+# Omegese, the language of intelligence.
 
 Give one layer of a language model to a computer you trust. Your computer runs the other layers, keeps the tokenizer and writes the next word. Start with one computer, then invite a second into your private pool. No account is required.
 
