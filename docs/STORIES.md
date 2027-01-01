@@ -2,7 +2,7 @@
 
 A prompt starts on your computer. For each position it runs the first two layers, sends 64 numbers to an invited worker, gets 64 numbers back, runs the last two layers and chooses a token. The worker needs one file. Both computers keep their own attention state for the duration of the request.
 
-The [release archives](https://github.com/drakestapleton/open-intelligence/releases/tag/v0.1.0-alpha) contain a ready-to-run model. To try it alone, open a terminal in the extracted folder.
+The [release archives](https://github.com/drakestapleton/open-intelligence/releases/tag/v0.2.0-alpha) contain a ready-to-run model. To try it alone, open a terminal in the extracted folder.
 
 ```sh
 ./open-intelligence stories verify model
@@ -112,7 +112,7 @@ The [model files](../model.lock) and tokenizer are MIT licensed. See [the upstre
 
 ## Device test
 
-Use the [Arc testing kit](https://github.com/drakestapleton/open-intelligence/releases/download/v0.1.0-alpha/open-intelligence-x86linux-arc.tar.gz) on an authorized Linux x86-64 test machine. The static executable works without a GPU. First check the packaged program and run its CPU simulation.
+Use the [Arc testing kit](https://github.com/drakestapleton/open-intelligence/releases/download/v0.2.0-alpha/open-intelligence-x86linux-arc.tar.gz) on an authorized Linux x86-64 test machine. The static executable works without a GPU. First check the packaged program and run its CPU simulation.
 
 ```sh
 sha256sum -c CHECKSUMS.txt

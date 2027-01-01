@@ -26,13 +26,17 @@ The model files are already here. The default run needs no internet connection. 
 printf 'Once upon a time' | ./open-intelligence stories run model 44
 ```
 
-The terminal prints the continuation and a short report. The second command uses all five layers here. For an independent score comparison, a smaller worker download or a split between two computers, follow the [model guide](https://github.com/drakestapleton/open-intelligence/blob/v0.1.0-alpha/docs/STORIES.md).
+The terminal prints the continuation and a short report. The second command uses all five layers here. For an independent score comparison, a smaller worker download or a split between two computers, follow the [model guide](https://github.com/drakestapleton/open-intelligence/blob/v0.2.0-alpha/docs/STORIES.md).
+
+## Share what you know
+
+Offer a note, or one entry from your Cortex, to the people in your private pool. Everything stays on your computer until you offer it. Sharing starts off and is for adults. Run `./open-intelligence help` for the commands, or read [Share knowledge](https://github.com/drakestapleton/open-intelligence/blob/v0.2.0-alpha/docs/SHARING.md).
 
 ## Which executable to use
 
 Use `open-intelligence` on every platform. Arm versions run the tile compiler's NEON kernel. The x86 version runs the scalar reference. No standard build opens a GPU.
 
-The Arc kit also includes `open-intelligence-opencl` and the compiled SPIR-V programs. Physical Intel Arc B580, B60 and AMD RDNA4 tests are marked `NOT_RUN`. The separate GB10 kit is `BLOCKED_HARDWARE` on the tested Spark and needs a compatible, authorized driver environment. Read the [device test](https://github.com/drakestapleton/open-intelligence/blob/v0.1.0-alpha/docs/STORIES.md#device-test) before running an optional executable.
+The Arc kit also includes `open-intelligence-opencl` and the compiled SPIR-V programs. Physical Intel Arc B580, B60 and AMD RDNA4 tests are marked `NOT_RUN`. The separate GB10 kit is `BLOCKED_HARDWARE` on the tested Spark and needs a compatible, authorized driver environment. Read the [device test](https://github.com/drakestapleton/open-intelligence/blob/v0.2.0-alpha/docs/STORIES.md#device-test) before running an optional executable.
 
 ## Credits
 

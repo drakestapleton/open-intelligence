@@ -2,7 +2,7 @@
 
 Give one layer of a language model to a computer you trust. Your computer runs the other layers, keeps the tokenizer and writes the next word. Start with one computer, then invite a second into your private pool. No account is required.
 
-[**Download for Apple Silicon**](https://github.com/drakestapleton/open-intelligence/releases/download/v0.1.0-alpha/open-intelligence-a64macos.tar.gz) · [Arm Linux](https://github.com/drakestapleton/open-intelligence/releases/download/v0.1.0-alpha/open-intelligence-a64linux.tar.gz) · [Spark Grace](https://github.com/drakestapleton/open-intelligence/releases/download/v0.1.0-alpha/open-intelligence-a64linux-grace.tar.gz) · [x86 Linux](https://github.com/drakestapleton/open-intelligence/releases/download/v0.1.0-alpha/open-intelligence-x86linux.tar.gz) · [Checksums](https://github.com/drakestapleton/open-intelligence/releases/download/v0.1.0-alpha/SHA256SUMS.txt)
+[**Download for Apple Silicon**](https://github.com/drakestapleton/open-intelligence/releases/download/v0.2.0-alpha/open-intelligence-a64macos.tar.gz) · [Arm Linux](https://github.com/drakestapleton/open-intelligence/releases/download/v0.2.0-alpha/open-intelligence-a64linux.tar.gz) · [Spark Grace](https://github.com/drakestapleton/open-intelligence/releases/download/v0.2.0-alpha/open-intelligence-a64linux-grace.tar.gz) · [x86 Linux](https://github.com/drakestapleton/open-intelligence/releases/download/v0.2.0-alpha/open-intelligence-x86linux.tar.gz) · [Checksums](https://github.com/drakestapleton/open-intelligence/releases/download/v0.2.0-alpha/SHA256SUMS.txt)
 
 ## Open Studio
 
@@ -14,13 +14,13 @@ Extract the archive into a private folder. Open a terminal in that folder and ru
 
 Open [Studio](http://127.0.0.1:18180/), enter the session key from your terminal and click **Write**. The opening is “Once upon a time”. A five-layer [Llama 2 story model](https://huggingface.co/karpathy/tinyllamas) writes the next few lines. The [first run](docs/FIRST-RUN.md) works offline. Keep your terminal output and the folder private once you start creating profiles.
 
-This is an **experimental alpha**. Stories260K is a tiny completion model trained on children's stories. Expect repetition and mistakes. The [model guide](docs/STORIES.md) shows how to give a worker only its assigned weights, prove a replay match and check an interrupted run. The [Studio guide](docs/STUDIO.md) covers the menu bar, sharing controls and local Chat Completions API. Builds from source can also run the model [inside an editor](docs/EDITOR.md). Mac binaries are ad hoc signed. Linux standard builds are static.
+This is an **experimental alpha**. Stories260K is a tiny completion model trained on children's stories. Expect repetition and mistakes. The [model guide](docs/STORIES.md) shows how to give a worker only its assigned weights, prove a replay match and check an interrupted run. The [Studio guide](docs/STUDIO.md) covers the menu bar, sharing controls and local Chat Completions API. You can also run the model [inside an editor](docs/EDITOR.md). Mac binaries are ad hoc signed. Linux standard builds are static.
 
-For development, the [Arc kit](https://github.com/drakestapleton/open-intelligence/releases/download/v0.1.0-alpha/open-intelligence-x86linux-arc.tar.gz) includes the static x86 executable and a separate OpenCL build. The [GB10 kit](https://github.com/drakestapleton/open-intelligence/releases/download/v0.1.0-alpha/open-intelligence-a64linux-gb10.tar.gz) includes the Grace build and an experimental driver build. The [device test](docs/STORIES.md#device-test) describes the hardware requirements. We exercised the split on Apple Silicon and Spark Grace CPUs. Physical Intel and AMD runs are `NOT_RUN`. Spark GB10 is `BLOCKED_HARDWARE` on the current host configuration.
+For development, the [Arc kit](https://github.com/drakestapleton/open-intelligence/releases/download/v0.2.0-alpha/open-intelligence-x86linux-arc.tar.gz) includes the static x86 executable and a separate OpenCL build. The [GB10 kit](https://github.com/drakestapleton/open-intelligence/releases/download/v0.2.0-alpha/open-intelligence-a64linux-gb10.tar.gz) includes the Grace build and an experimental driver build. The [device test](docs/STORIES.md#device-test) describes the hardware requirements. We exercised the split on Apple Silicon and Spark Grace CPUs. Physical Intel and AMD runs are `NOT_RUN`. Spark GB10 is `BLOCKED_HARDWARE` on the current host configuration.
 
 ## Share what you know
 
-Offer a note, or one entry from your Cortex, to the people in your private pool. Sharing is local first and starts off. You read exactly what would leave before you offer it, and you can withdraw, block and report. It is for adults. [Share knowledge](docs/SHARING.md). This is in builds from source until the next release.
+Offer a note, or one entry from your Cortex, to the people in your private pool. Sharing is local first and starts off. You read exactly what would leave before you offer it, and you can withdraw, block and report. It is for adults. [Share knowledge](docs/SHARING.md).
 
 ## Build from source
 

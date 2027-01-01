@@ -4,7 +4,7 @@ note Everything runs on this computer. Each message starts a new story.
 global aiState ulong 1
 text aiCmd "acp"
 text aiHelp "  acp DIRECTORY [COUNT]  (story agent for an editor, Agent Client Protocol on stdin and stdout)\n"
-text aiInfo "\"name\":\"open-intelligence\",\"title\":\"Open Intelligence\",\"version\":\"0.1.0-alpha\""
+text aiInfo "\"name\":\"open-intelligence\",\"title\":\"Open Intelligence\",\"version\":\"0.2.0-alpha\""
 text aiLong "This small model reads up to 512 bytes, including the text it adds. Send a shorter opening."
 text aiPrivate "This looks like it contains a private key, an access token, a private path or unreadable characters, so it was not given to the model. Remove it and try again."
 
