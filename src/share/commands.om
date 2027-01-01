@@ -1,0 +1,835 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2027 Drake Stapleton <drake@aienos.com>
+note open-intelligence share: choose, review, offer, withdraw, block and report.
+text ohsCmd "share"
+text ohsHelp "  share on PROFILE                      (reads the line: I am 18 or older)\n  share add PROFILE TITLE < note.txt    | share add-cortex PROFILE TITLE < entry.txt\n  share review PROFILE ID | share offer PROFILE ID | share withdraw PROFILE ID\n  share list PROFILE | share off PROFILE\n  share serve PROFILE BIND_IP:PORT\n  share browse PROFILE PEER_KEY IP:PORT | share get PROFILE PEER_KEY IP:PORT ID\n  share inbox PROFILE | share read PROFILE ID\n  share block PROFILE KEY | share unblock PROFILE KEY\n  share report PROFILE ID REASON | share check-report PROFILE < report\n"
+text ohsUsage "Knowledge sharing. Off until you turn it on. Everything stays on this computer\nuntil you offer an item and a member of your pool asks for it.\n"
+text ohsWordOn "on"
+text ohsWordOff "off"
+text ohsWordAdd "add"
+text ohsWordCortex "add-cortex"
+text ohsWordReview "review"
+text ohsWordOffer "offer"
+text ohsWordWithdraw "withdraw"
+text ohsWordList "list"
+text ohsWordServe "serve"
+text ohsWordBrowse "browse"
+text ohsWordGet "get"
+text ohsWordInbox "inbox"
+text ohsWordRead "read"
+text ohsWordBlock "block"
+text ohsWordUnblock "unblock"
+text ohsWordReport "report"
+text ohsWordCheck "check-report"
+
+text ohsAdult "I am 18 or older"
+text ohsIsOn "Sharing is on. Nothing is offered yet. Your items stay on this computer until a\nmember you invited asks for one that you offered.\n"
+text ohsIsOff "Sharing is off. Every offer is withdrawn.\n"
+text ohsNeedOn "Sharing is off. Turn it on first with: open-intelligence share on PROFILE\n"
+text ohsNeedAdult "Sharing is for adults. To turn it on, send this exact line on standard input: I am 18 or older\n"
+text ohsBadText "Refused. Share plain text up to 2048 bytes (title up to 80) with no keys, tokens,\npasswords, home folder paths or encoded files.\n"
+text ohsBadExport "Refused. Send one Cortex export file of kind decision, rule, case or change.\nContracts and party records stay on your computer.\n"
+text ohsNoItem "No such item here.\n"
+text ohsRefused "Refused. Check that both keys are current members of this pool and neither is blocked.\n"
+text ohsNoAnswer "No answer. Is the owner running share serve, and are you still a member there?\n"
+text ohsBadData "Refused damaged or untrusted data.\n"
+text ohsNoStore "Could not write the record.\n"
+text ohsReviewHead "Read this before you offer it. This text, your public key and your signature are\neverything a member of your pool would receive.\n\nid: "
+text ohsTitleLab "title: "
+text ohsRule "---\n"
+text ohsPersonal "Check: this looks like it holds an address or a long number. Is it about you only?\n"
+text ohsToOffer "To offer it: open-intelligence share offer PROFILE "
+text ohsAdded "Saved as a draft on this computer. It stays here until you offer it.\n\n"
+text ohsAlready "You already offer this exact text. share withdraw takes it back.\n\n"
+text ohsAlreadyOn "Sharing is already on. share list shows what you offer.\n"
+text ohsHeld "(text withheld, it breaks the text rules)\n"
+text ohsOffered "Offered. Members of your pool can get it while share serve runs.\n"
+text ohsPulled "Withdrawn. You no longer serve it. Copies already received are outside your control;\na reader's app removes theirs the next time it browses you.\n"
+text ohsStDraft "draft     "
+text ohsStOffered "offered   "
+text ohsStGone "withdrawn "
+text ohsBlockedLab "blocked   "
+text ohsOnLab "sharing: on\n"
+text ohsOffLab "sharing: off\n"
+text ohsFromLab "from: "
+text ohsUnchecked "Written by a peer and not checked. Read it before you rely on it or give it to a tool.\n"
+text ohsSaved "Saved on this computer. Read it with: open-intelligence share read PROFILE "
+text ohsGotGone "The author has withdrawn it.\n"
+text ohsBlockedNow "Blocked. You will not answer them or ask them, and their items are removed.\n"
+text ohsUnblocked "Unblocked.\n"
+text ohsReportMagic "OHRP1\n"
+text ohsReportDomain "OHRP1-REPORT"
+text ohsReported "Author blocked and your copy moved into a signed report:\n"
+text ohsReportNext "Send that file to your pool's owner. They can check it with share check-report\nand remove the author with revoke.\n"
+text ohsCheckOk "Report verified. Both keys are current members and both signatures match.\nreporter: "
+text ohsAuthorLab "author: "
+text ohsReasonLab "reason: "
+text ohsRemove "To remove the author: open-intelligence revoke PROFILE "
+
+text ohskDecision "decision\n"
+text ohskRule "rule\n"
+text ohskCase "case\n"
+text ohskChange "change\n"
+text ohshId "id: "
+text ohshKind "kind: "
+
+fn ohsErr message view uchar * code int to int
+  ok = sendAllBytes 2 message
+  ret code
+end
+
+fn ohsIdLine id view uchar 32 to void
+  displayKey id
+  say lf
+end
+
+note Reads at most len buf bytes and drops one final newline.
+fn ohsInput buf edit uchar * to ulong
+  r = readToEnd 0 buf
+  if le r 0
+    ret 0
+  end
+  n = ulong r
+  if eq get buf sub n 1 10
+    n = sub n 1
+  end
+  if gt n 0
+    if eq get buf sub n 1 13
+      n = sub n 1
+    end
+  end
+  ret n
+end
+
+note A Cortex Brain export is header lines, a blank line, then the entry. Only the
+note entry body is kept. The header (entry id, space, owner, date) stays home.
+fn ohsCortexKind kind view uchar * to bool
+  if ge len kind len ohskDecision
+    if same part kind 0 len ohskDecision ohskDecision
+      ret true
+    end
+  end
+  if ge len kind len ohskChange
+    if same part kind 0 len ohskChange ohskChange
+      ret true
+    end
+  end
+  if ge len kind len ohskRule
+    if same part kind 0 len ohskRule ohskRule
+      ret true
+    end
+    if same part kind 0 len ohskCase ohskCase
+      ret true
+    end
+  end
+  ret false
+end
+
+fn ohsCortexBody file view uchar * to ulong
+  n = len file
+  if lt n 12
+    ret 0
+  end
+  if not same part file 0 len ohshId ohshId
+    ret 0
+  end
+  kindOk = false
+  i = ulong 0
+  while lt i n bound 16384
+    if eq get file i 10
+      if lt add i 1 n
+        if eq get file add i 1 10
+          if not kindOk
+            ret 0
+          end
+          ret add i 2
+        end
+      end
+      if lt add i 7 n
+        if same part file add i 1 len ohshKind ohshKind
+          kindOk = ohsCortexKind part file add i 7 sub n add i 7
+          if not kindOk
+            ret 0
+          end
+        end
+      end
+    end
+    i = add i 1
+  end
+  ret 0
+end
+
+fn ohsShowText item view uchar * to void
+  t = ulong get item 38
+  b = leRead item 39 2
+  say ohsTitleLab
+  say part item OHS_HDR t
+  say lf
+  say ohsRule
+  say part item add OHS_HDR t b
+  say lf
+  say ohsRule
+end
+
+fn ohsShowReview profile view uchar * id view uchar 32 to int
+  item = new uchar 2240 0
+  n = ohsReadItem profile ohsItemDir id item
+  if eq n 0
+    ret ohsErr ohsNoItem 66
+  end
+  say ohsReviewHead
+  ohsIdLine id
+  ohsShowText part item 0 n
+  body = leRead item 39 2
+  if ohsPersonalHint part item add OHS_HDR ulong get item 38 body
+    say ohsPersonal
+  end
+  say ohsToOffer
+  ohsIdLine id
+  ret 0
+end
+
+note Write one item file. A copy left short by an earlier failure is replaced.
+fn ohsWriteItem profile view uchar * middle view uchar * id view uchar 32 item view uchar * to int
+  path = new uchar 4096 0
+  p = ohsHexPath profile middle id path
+  if eq p 0
+    ret 64
+  end
+  rc = oiCreateFile part path 0 p item
+  if ne rc 74
+    ret rc
+  end
+  kept = new uchar 2240 0
+  if gt ohsReadItem profile middle id kept 0
+    ret 0
+  end
+  if ne unlink path 0 p 0
+    ret 73
+  end
+  ret oiCreateFile part path 0 p item
+end
+
+note Store the signed item, record the draft and show exactly what would leave.
+fn ohsKeep profile view uchar * item view uchar * to int
+  id = new uchar 32 0
+  whole = len item
+  ohsItemId item sub whole 64 id
+  path = new uchar 4096 0
+  p = ohsHexPath profile ohsItemDir id path
+  if eq p 0
+    ret 64
+  end
+  rc = ohsWriteItem profile ohsItemDir id item
+  if ne rc 0
+    ret ohsErr ohsNoStore rc
+  end
+  rc = ohsAppend profile OHS_DRAFT id
+  if ne rc 0
+    ret ohsErr ohsNoStore rc
+  end
+  if eq ohsItemState id 2
+    say ohsAlready
+  else
+    say ohsAdded
+  end
+  ret ohsShowReview profile id
+end
+
+note Sign the body of file that starts at start, under title.
+fn ohsDraft profile view uchar * seed view uchar 32 title view uchar * file view uchar * start ulong to int
+  n = len file
+  if ge start n
+    ret ohsErr ohsBadText 65
+  end
+  if gt sub n start OHS_BODY
+    ret ohsErr ohsBadText 65
+  end
+  item = new uchar 2240 0
+  whole = ohsBuild seed title part file start sub n start item
+  if eq whole 0
+    ret ohsErr ohsBadText 65
+  end
+  ret ohsKeep profile part item 0 whole
+end
+
+fn ohsAdd profile view uchar * seed view uchar 32 cortex bool to int
+  if ne argcnt 5
+    ret ohsErr ohsHelp 64
+  end
+  title = new uchar 128 0
+  file = new uchar 8192 0
+  k = argread 4 title 0 len title
+  if or le k 0 gt k 80
+    ret ohsErr ohsBadText 65
+  end
+  n = ohsInput file
+  if eq n 0
+    ret ohsErr ohsBadText 65
+  end
+  start = ulong 0
+  if cortex
+    start = ohsCortexBody part file 0 n
+    if or eq start 0 ge start n
+      ret ohsErr ohsBadExport 65
+    end
+  end
+  ret ohsDraft profile seed part title 0 ulong k part file 0 n start
+end
+
+fn ohsList profile view uchar * to int
+  if eq get ohsOn 0 1
+    say ohsOnLab
+  else
+    say ohsOffLab
+  end
+  id = new uchar 32 0
+  item = new uchar 2240 0
+  for i ulong get ohsCount 0 bound 256
+    st = ulong get ohsState i
+    if or or eq st 1 eq st 2 eq st 3
+      copyTo id 0 part ohsIds mul i 32 32
+      if eq st 1
+        say ohsStDraft
+      end
+      if eq st 2
+        say ohsStOffered
+      end
+      if eq st 3
+        say ohsStGone
+      end
+      displayKey id
+      n = ohsReadItem profile ohsItemDir id item
+      if gt n 0
+        say ohsGap
+        say part item OHS_HDR ulong get item 38
+      end
+      say lf
+    end
+  end
+  key = new uchar 32 0
+  for i ulong get ohsBlockCount 0 bound 128
+    if eq get ohsBlocked i 1
+      copyTo key 0 part ohsBlocks mul i 32 32
+      say ohsBlockedLab
+      ohsIdLine key
+    end
+  end
+  ret 0
+end
+
+fn ohsInbox profile view uchar * to int
+  id = new uchar 32 0
+  item = new uchar 2240 0
+  author = new uchar 32 0
+  for i ulong get ohsCount 0 bound 256
+    if eq get ohsState i 4
+      copyTo id 0 part ohsIds mul i 32 32
+      n = ohsReadItem profile ohsInDir id item
+      if gt n 0
+        copyTo author 0 part item 6 32
+        if not ohsIsBlocked author
+          displayKey id
+          say ohsGap
+          say part item OHS_HDR ulong get item 38
+          say lf
+        end
+      end
+    end
+  end
+  ret 0
+end
+
+fn ohsReadOne profile view uchar * id view uchar 32 to int
+  item = new uchar 2240 0
+  n = ohsReadItem profile ohsInDir id item
+  if eq n 0
+    ret ohsErr ohsNoItem 66
+  end
+  if not ohsVerify part item 0 n
+    ret ohsErr ohsBadData 61
+  end
+  author = new uchar 32 0
+  copyTo author 0 part item 6 32
+  if ohsIsBlocked author
+    ret ohsErr ohsNoItem 66
+  end
+  say ohsUnchecked
+  say ohsFromLab
+  ohsIdLine author
+  ohsShowText part item 0 n
+  ret 0
+end
+
+fn ohsDropAuthor profile view uchar * key view uchar 32 to void
+  id = new uchar 32 0
+  for i ulong get ohsCount 0 bound 256
+    if eq get ohsState i 4
+      copyTo id 0 part ohsIds mul i 32 32
+      if ohsHeldFrom profile id key
+        gone = ohsDrop profile id
+      end
+    end
+  end
+end
+
+fn ohsBlock profile view uchar * key view uchar 32 to int
+  rc = ohsAppend profile OHS_BLOCK key
+  if ne rc 0
+    ret ohsErr ohsNoStore rc
+  end
+  ohsDropAuthor profile key
+  say ohsBlockedNow
+  ret 0
+end
+
+note Report: magic, reporter key, reason length, reason, the signed item, then
+note the reporter's signature over all of it. Returns the total length or zero.
+fn ohsSealReport seed view uchar 32 reason view uchar * item view uchar * pack edit uchar 2600 to ulong
+  me = new uchar 32 0
+  ues_pubkey seed me
+  k = len reason
+  copyTo pack 0 ohsReportMagic
+  copyTo pack 6 me
+  put pack 38 uchar k
+  copyTo pack 39 reason
+  mark = add 39 k
+  copyTo pack mark item
+  mark = add mark len item
+  sig = new uchar 64 0
+  if not ntSign seed ohsReportDomain part pack 0 mark sig
+    ret 0
+  end
+  copyTo pack mark sig
+  ret add mark 64
+end
+
+note Write the report, block its author and remove their copies.
+fn ohsFileReport profile view uchar * id view uchar 32 author view uchar 32 doc view uchar * to int
+  path = new uchar 4096 0
+  p = ohsHexPath profile ohsReportDir id path
+  if eq p 0
+    ret 64
+  end
+  rc = oiCreateFile part path 0 p doc
+  if and ne rc 0 ne rc 74
+    ret ohsErr ohsNoStore rc
+  end
+  rc = ohsAppend profile OHS_BLOCK author
+  if ne rc 0
+    ret ohsErr ohsNoStore rc
+  end
+  ohsDropAuthor profile author
+  say ohsReported
+  say part path 0 p
+  say lf
+  say ohsReportNext
+  ret 0
+end
+
+fn ohsReport profile view uchar * seed view uchar 32 id view uchar 32 to int
+  if ne argcnt 6
+    ret ohsErr ohsHelp 64
+  end
+  reason = new uchar 256 0
+  item = new uchar 2240 0
+  pack = new uchar 2600 0
+  author = new uchar 32 0
+  k = argread 5 reason 0 len reason
+  if or le k 0 gt k 200
+    ret ohsErr ohsBadText 65
+  end
+  if not ohsLineOk part reason 0 ulong k
+    ret ohsErr ohsBadText 65
+  end
+  n = ohsReadItem profile ohsInDir id item
+  if eq n 0
+    ret ohsErr ohsNoItem 66
+  end
+  total = ohsSealReport seed part reason 0 ulong k part item 0 n pack
+  if eq total 0
+    ret ohsErr ohsBadData 61
+  end
+  copyTo author 0 part item 6 32
+  ret ohsFileReport profile id author part pack 0 total
+end
+
+note Shape and both signatures. Returns where the item starts, or zero.
+fn ohsReportParts doc view uchar * to ulong
+  total = len doc
+  if lt total 208
+    ret 0
+  end
+  if not same part doc 0 6 ohsReportMagic
+    ret 0
+  end
+  k = ulong get doc 38
+  mark = add 39 k
+  if or or eq k 0 gt k 200 lt total add mark 169
+    ret 0
+  end
+  if eq ohsItemLen part doc mark sub sub total 64 mark 0
+    ret 0
+  end
+  ret mark
+end
+
+fn ohsReportSigned doc view uchar * mark ulong to bool
+  total = len doc
+  signedLen = sub total 64
+  size = sub signedLen mark
+  whole = sub size 64
+  reporter = new uchar 32 0
+  author = new uchar 32 0
+  copyTo reporter 0 part doc 6 32
+  copyTo author 0 part doc add mark 6 32
+  if not validKey reporter
+    ret false
+  end
+  if not validKey author
+    ret false
+  end
+  if not ntVerify reporter ohsReportDomain part doc 0 signedLen part doc signedLen 64
+    ret false
+  end
+  ret ntVerify author ohsDomain part doc mark whole part doc add mark whole 64
+end
+
+fn ohsMembers profile view uchar * me view uchar 32 doc view uchar * mark ulong to bool
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  reporter = new uchar 32 0
+  author = new uchar 32 0
+  copyTo reporter 0 part doc 6 32
+  copyTo author 0 part doc add mark 6 32
+  if lt pmLoad profile me m ix 0
+    ret false
+  end
+  ret and pmActive m ix reporter pmActive m ix author
+end
+
+fn ohsShowReport doc view uchar * mark ulong to int
+  k = ulong get doc 38
+  t = ulong get doc add mark 38
+  b = leRead doc add mark 39 2
+  if not ohsLineOk part doc 39 k
+    ret ohsErr ohsBadData 61
+  end
+  reporter = new uchar 32 0
+  author = new uchar 32 0
+  copyTo reporter 0 part doc 6 32
+  copyTo author 0 part doc add mark 6 32
+  say ohsCheckOk
+  ohsIdLine reporter
+  say ohsAuthorLab
+  ohsIdLine author
+  say ohsReasonLab
+  say part doc 39 k
+  say lf
+  whole = add add add OHS_HDR t b 64
+  if ohsVerify part doc mark whole
+    ohsShowText part doc mark whole
+  else
+    say ohsHeld
+  end
+  say ohsRemove
+  ohsIdLine author
+  ret 0
+end
+
+note The pool owner checks a report without turning sharing on.
+fn ohsCheckReport profile view uchar * me view uchar 32 to int
+  buf = new uchar 4096 0
+  r = readToEnd 0 buf
+  if le r 0
+    ret ohsErr ohsBadData 61
+  end
+  total = ulong r
+  mark = ohsReportParts part buf 0 total
+  if eq mark 0
+    ret ohsErr ohsBadData 61
+  end
+  if not ohsReportSigned part buf 0 total mark
+    ret ohsErr ohsBadData 61
+  end
+  if not ohsMembers profile me part buf 0 total mark
+    ret ohsErr ohsRefused 65
+  end
+  ret ohsShowReport part buf 0 total mark
+end
+
+note An answer is kept only when the item passes every rule again, its author
+note is the computer we asked and its id is the one we asked for.
+fn ohsReceivedOk item view uchar * peer view uchar 32 id view uchar 32 to bool
+  if not ohsVerify item
+    ret false
+  end
+  if not same part item 6 32 peer
+    ret false
+  end
+  check = new uchar 32 0
+  ohsItemId item sub len item 64 check
+  ret same check id
+end
+
+fn ohsSaveReceived profile view uchar * id view uchar 32 item view uchar * to int
+  rc = ohsWriteItem profile ohsInDir id item
+  if ne rc 0
+    ret ohsErr ohsNoStore rc
+  end
+  rc = ohsAppend profile OHS_GOT id
+  if ne rc 0
+    ret ohsErr ohsNoStore rc
+  end
+  say ohsSaved
+  ohsIdLine id
+  ret 0
+end
+
+note share get: ask, verify everything again, then keep the copy.
+fn ohsGet ses view uchar * profile view uchar * peer view uchar 32 dest ulong id view uchar 32 to int
+  pack = new uchar 2300 0
+  ask = new uchar 33 0
+  put ask 0 uchar OHS_ASK_GET
+  copyTo ask 1 id
+  n = ohsAsk ses ask dest pack
+  if eq n 0
+    ret ohsErr ohsNoAnswer 75
+  end
+  if eq get pack 0 2
+    if ohsHeldFrom profile id peer
+      gone = ohsDrop profile id
+    end
+    say ohsGotGone
+    ret 0
+  end
+  if or ne get pack 0 0 lt n 106
+    ret ohsErr ohsNoItem 66
+  end
+  if not ohsReceivedOk part pack 1 sub n 1 peer id
+    ret ohsErr ohsBadData 61
+  end
+  ret ohsSaveReceived profile id part pack 1 sub n 1
+end
+
+note serve, browse and get take the network. All three need sharing on.
+fn ohsStartServe profile view uchar * me view uchar 32 to int
+  if ne argcnt 5
+    ret ohsErr ohsHelp 64
+  end
+  local = netOption 4
+  if eq local noAddr
+    ret ohsErr ohsHelp 64
+  end
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  if lt pmLoad profile me m ix 0
+    ret ohsErr ohsRefused 65
+  end
+  if not pmActive m ix me
+    ret ohsErr ohsRefused 65
+  end
+  ret ohsServe profile me local
+end
+
+note Ask one owner: browse their offers, or get the one named by argument 6.
+fn ohsAskOwner profile view uchar * me view uchar 32 peer view uchar 32 getting bool to int
+  dest = netOption 5
+  if eq dest noAddr
+    ret ohsErr ohsHelp 64
+  end
+  id = new uchar 32 0
+  ses = new uchar 4760 0
+  if getting
+    if not optKey 6 id
+      ret ohsErr ohsHelp 64
+    end
+  end
+  rc = ohsDial ses profile me peer dest
+  if eq rc 75
+    ret ohsErr ohsNoAnswer 75
+  end
+  if ne rc 0
+    ret ohsErr ohsRefused rc
+  end
+  if getting
+    ret ohsGet ses profile peer dest id
+  end
+  rc = ohsBrowse ses profile peer dest
+  if eq rc 75
+    ret ohsErr ohsNoAnswer 75
+  end
+  if ne rc 0
+    ret ohsErr ohsBadData rc
+  end
+  ret 0
+end
+
+fn ohsNet profile view uchar * me view uchar 32 to int
+  if optIs 2 ohsWordServe
+    ret ohsStartServe profile me
+  end
+  getting = optIs 2 ohsWordGet
+  want = ulong 6
+  if getting
+    want = 7
+  end
+  if ne ulong argcnt want
+    ret ohsErr ohsHelp 64
+  end
+  peer = new uchar 32 0
+  if not optKey 4 peer
+    ret ohsErr ohsHelp 64
+  end
+  ret ohsAskOwner profile me peer getting
+end
+
+fn ohsTurnOn profile view uchar * me view uchar 32 to int
+  line = new uchar 64 0
+  n = ohsInput line
+  if ne n len ohsAdult
+    ret ohsErr ohsNeedAdult 65
+  end
+  if not same part line 0 n ohsAdult
+    ret ohsErr ohsNeedAdult 65
+  end
+  if eq get ohsOn 0 1
+    say ohsAlreadyOn
+    ret 0
+  end
+  rc = ohsAppend profile OHS_ON me
+  if ne rc 0
+    ret ohsErr ohsNoStore rc
+  end
+  say ohsIsOn
+  ret 0
+end
+
+note Record one choice about a key or an item and say so.
+fn ohsChoose profile view uchar * op ulong value view uchar 32 done view uchar * to int
+  rc = ohsAppend profile op value
+  if ne rc 0
+    ret ohsErr ohsNoStore rc
+  end
+  say done
+  ret 0
+end
+
+note Offer only an item of our own that still passes every rule.
+fn ohsOfferItem profile view uchar * me view uchar 32 id view uchar 32 to int
+  st = ohsItemState id
+  if or eq st 0 eq st 4
+    ret ohsErr ohsNoItem 66
+  end
+  item = new uchar 2240 0
+  n = ohsReadItem profile ohsItemDir id item
+  if eq n 0
+    ret ohsErr ohsNoItem 66
+  end
+  if not ohsVerify part item 0 n
+    ret ohsErr ohsBadData 61
+  end
+  if not same part item 6 32 me
+    ret ohsErr ohsBadData 61
+  end
+  ret ohsChoose profile OHS_OFFER id ohsOffered
+end
+
+note Commands that name one key or item id in argument 4.
+fn ohsWithValue profile view uchar * seed view uchar 32 me view uchar 32 to int
+  if lt argcnt 5
+    ret ohsErr ohsHelp 64
+  end
+  value = new uchar 32 0
+  if not optKey 4 value
+    ret ohsErr ohsHelp 64
+  end
+  if optIs 2 ohsWordReport
+    ret ohsReport profile seed value
+  end
+  if ne argcnt 5
+    ret ohsErr ohsHelp 64
+  end
+  if optIs 2 ohsWordReview
+    ret ohsShowReview profile value
+  end
+  if optIs 2 ohsWordRead
+    ret ohsReadOne profile value
+  end
+  if optIs 2 ohsWordBlock
+    if same value me
+      ret ohsErr ohsRefused 65
+    end
+    ret ohsBlock profile value
+  end
+  if optIs 2 ohsWordUnblock
+    ret ohsChoose profile OHS_UNBLOCK value ohsUnblocked
+  end
+  if optIs 2 ohsWordOffer
+    ret ohsOfferItem profile me value
+  end
+  if optIs 2 ohsWordWithdraw
+    if ne ohsItemState value 2
+      ret ohsErr ohsNoItem 66
+    end
+    ret ohsChoose profile OHS_WITHDRAW value ohsPulled
+  end
+  ret ohsErr ohsHelp 64
+end
+
+fn ohsRun profile view uchar * seed view uchar 32 to int
+  me = new uchar 32 0
+  ues_pubkey seed me
+  rc = ohsReplay profile
+  if ne rc 0
+    ret ohsErr ohsBadData rc
+  end
+  if optIs 2 ohsWordOn
+    ret ohsTurnOn profile me
+  end
+  if optIs 2 ohsWordOff
+    ret ohsChoose profile OHS_OFF me ohsIsOff
+  end
+  if optIs 2 ohsWordList
+    ret ohsList profile
+  end
+  if optIs 2 ohsWordCheck
+    ret ohsCheckReport profile me
+  end
+  if ne get ohsOn 0 1
+    ret ohsErr ohsNeedOn 65
+  end
+  if optIs 2 ohsWordAdd
+    ret ohsAdd profile seed false
+  end
+  if optIs 2 ohsWordCortex
+    ret ohsAdd profile seed true
+  end
+  if optIs 2 ohsWordInbox
+    ret ohsInbox profile
+  end
+  if or or optIs 2 ohsWordServe optIs 2 ohsWordBrowse optIs 2 ohsWordGet
+    ret ohsNet profile me
+  end
+  ret ohsWithValue profile seed me
+end
+
+fn ohsCli to int
+  if lt argcnt 4
+    say ohsUsage
+    say ohsHelp
+    ret 64
+  end
+  profile = new uchar 4096 0
+  k = argread 3 profile 0 3900
+  if le k 0
+    ret ohsErr ohsHelp 64
+  end
+  seed = new uchar 32 0
+  if ne loadSlot part profile 0 ulong k 0 seed 32
+    ret report 66
+  end
+  rc = ohsRun part profile 0 ulong k seed
+  ntWipe seed
+  ret rc
+end

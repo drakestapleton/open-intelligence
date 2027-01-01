@@ -1,0 +1,540 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2027 Drake Stapleton <drake@aienos.com>
+note Knowledge sharing between two members of one pool, computer to computer.
+note The signed X25519 handshake and ChaCha20-Poly1305 records of the pool's OMTN01
+note profile carry one small request and one small answer at a time. There is no
+note discovery, broadcast, upload or server in the middle. The owner of an item
+note answers only while "share serve" runs, and only to a current member who is
+note not blocked. State is read again for every request, so a withdrawal, a block,
+note a revocation or "share off" takes effect on the next one.
+const OHS_ASK_LIST ulong 76
+const OHS_ASK_GET ulong 71
+const OHS_ANS_OK ulong 0
+const OHS_ANS_NO ulong 1
+const OHS_ANS_GONE ulong 2
+const OHS_ANS_END ulong 3
+note Record kinds of our own, apart from the inference records of the same channel.
+const OHS_KIND_ASK ulong 21
+const OHS_KIND_ANSWER ulong 22
+
+text ohsNoPort "Could not open that address. Is another program using the port?\n"
+text ohsServing "Serving what you offered on "
+text ohsServingWho "\nOnly current members of your pool that you have not blocked get an answer.\nPress Ctrl-C to stop.\n"
+text ohsGoneText "  withdrawn by its author"
+text ohsGoneDrop ", your copy is removed"
+text ohsNothing "Nothing is offered.\n"
+text ohsWithheld "(title withheld, it breaks the text rules)"
+text ohsGap "  "
+
+note Session buffer, one per process: 64 the peer key (32), 136 traffic keys
+note (88), 224 last hello (160), 384 our hello answer (160), 544 last sealed
+note answer (4096), then the peer and keys of a hello that has not asked yet.
+note A hello alone never replaces the session in use: its sender must first send
+note a request sealed with the new keys, which a replayed hello cannot do.
+const OHS_SES ulong 4760
+const OHS_SES_KEYS ulong 136
+const OHS_SES_HELLO ulong 224
+const OHS_SES_BACK ulong 384
+const OHS_SES_REPLY ulong 544
+const OHS_SES_NEW_PEER ulong 4640
+const OHS_SES_NEW_KEYS ulong 4672
+global ohsNewSrc ulong 1
+global ohsNewHave ulong 1
+global ohsReplySlot ulong 1
+global ohsReplyLen ulong 1
+global ohsSeq ulong 1
+global ohsSrc ulong 1
+global ohsHave ulong 1
+global ohsFd long 1
+
+note The single gate for both directions.
+fn ohsGate profile view uchar * me view uchar 32 peer view uchar 32 to bool
+  if ne ohsReplay profile 0
+    ret false
+  end
+  if or ne get ohsOn 0 1 same me peer
+    ret false
+  end
+  if ohsIsBlocked peer
+    ret false
+  end
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  if lt pmLoad profile me m ix 0
+    ret false
+  end
+  if not pmActive m ix me
+    ret false
+  end
+  ret pmActive m ix peer
+end
+
+note Handshake profile: local seed and key, pinned peer key, pool digest.
+fn ohsRecord p edit uchar 136 profile view uchar * peer view uchar 32 to bool
+  seed = new uchar 32 0
+  me = new uchar 32 0
+  m = new uchar 65536 0
+  ix = new ulong 8 0
+  if ne loadSlot profile 0 seed 32
+    ret false
+  end
+  ues_pubkey seed me
+  slot = pmLoad profile me m ix
+  if lt slot 0
+    ntWipe seed
+    ret false
+  end
+  digest = new uchar 32 0
+  hashBytes part m 0 add get ix 7 96 digest
+  copyTo p 0 seed
+  copyTo p 32 me
+  copyTo p 64 peer
+  copyTo p 96 digest
+  leWrite p 128 8 ulong slot
+  ntWipe seed
+  ret true
+end
+
+fn ohsReadItem profile view uchar * middle view uchar * id view uchar 32 item edit uchar 2240 to ulong
+  path = new uchar 4096 0
+  n = ohsHexPath profile middle id path
+  if eq n 0
+    ret 0
+  end
+  r = oiReadFile part path 0 n item
+  if lt r 105
+    ret 0
+  end
+  whole = ulong r
+  body = ohsItemLen part item 0 whole
+  if eq body 0
+    ret 0
+  end
+  check = new uchar 32 0
+  ohsItemId part item 0 whole body check
+  if not same id check
+    ret 0
+  end
+  ret whole
+end
+
+fn ohsDrop profile view uchar * id view uchar 32 to bool
+  path = new uchar 4096 0
+  n = ohsHexPath profile ohsInDir id path
+  if eq n 0
+    ret false
+  end
+  ret eq unlink path 0 n 0
+end
+
+note Is there a received copy of id, written by this author?
+fn ohsHeldFrom profile view uchar * id view uchar 32 author view uchar 32 to bool
+  item = new uchar 2240 0
+  n = ohsReadItem profile ohsInDir id item
+  if eq n 0
+    ret false
+  end
+  ret same part item 6 32 author
+end
+
+note ---- the owner's side ----
+fn ohsAnswerList profile view uchar * index ulong ans edit uchar 2300 to ulong
+  total = ulong 0
+  found = ulong OHS_MAX_ITEMS
+  for i ulong get ohsCount 0 bound 256
+    st = ulong get ohsState i
+    if or eq st OHS_STATE_OFFERED eq st OHS_STATE_WITHDRAWN
+      if eq total index
+        found = i
+      end
+      total = add total 1
+    end
+  end
+  leWrite ans 1 2 total
+  if eq found OHS_MAX_ITEMS
+    put ans 0 uchar OHS_ANS_END
+    ret 3
+  end
+  put ans 0 uchar OHS_ANS_OK
+  put ans 3 get ohsState found
+  id = new uchar 32 0
+  copyTo id 0 part ohsIds mul found 32 32
+  copyTo ans 4 id
+  put ans 36 0
+  if ne get ohsState found 2
+    ret 37
+  end
+  item = new uchar 2240 0
+  n = ohsReadItem profile ohsItemDir id item
+  if eq n 0
+    ret 37
+  end
+  t = ulong get item 38
+  put ans 36 get item 38
+  copyTo ans 37 part item OHS_HDR t
+  ret add 37 t
+end
+
+fn ohsAnswerGet profile view uchar * id view uchar 32 me view uchar 32 ans edit uchar 2300 to ulong
+  st = ohsItemState id
+  if eq st OHS_STATE_WITHDRAWN
+    put ans 0 uchar OHS_ANS_GONE
+    ret 1
+  end
+  put ans 0 uchar OHS_ANS_NO
+  if ne st OHS_STATE_OFFERED
+    ret 1
+  end
+  item = new uchar 2240 0
+  n = ohsReadItem profile ohsItemDir id item
+  if eq n 0
+    ret 1
+  end
+  if or not ohsVerify part item 0 n not same part item 6 32 me
+    ret 1
+  end
+  put ans 0 uchar OHS_ANS_OK
+  copyTo ans 1 part item 0 n
+  ret add 1 n
+end
+
+note Check the hello signature before doing any work on the history or the pool.
+fn ohsHelloSigned data view uchar 160 peer view uchar 32 to bool
+  if not ntValid data 1 0
+    ret false
+  end
+  if not validKey peer
+    ret false
+  end
+  ret ntVerify peer ntClient part data 0 96 part data 96 64
+end
+
+fn ohsServeHello ses edit uchar * profile view uchar * me view uchar 32 data view uchar 160 source ulong to void
+  note The same hello again: answer its first sender, ignore a copy from elsewhere.
+  if eq get ohsNewHave 0 1
+    if same data part ses OHS_SES_HELLO 160
+      if eq source get ohsNewSrc 0
+        sent = udpSend int get ohsFd 0 source part ses OHS_SES_BACK 160
+      end
+      ret
+    end
+  end
+  peer = new uchar 32 0
+  s = new uchar 160 0
+  k = new uchar 88 0
+  p = new uchar 136 0
+  copyTo peer 0 part data 16 32
+  if not ohsHelloSigned data peer
+    ret
+  end
+  if not ohsGate profile me peer
+    ret
+  end
+  if not ohsRecord p profile peer
+    ret
+  end
+  ok = ntAccept p data s k
+  ntWipe p
+  if not ok
+    ret
+  end
+  copyTo ses OHS_SES_NEW_PEER peer
+  copyTo ses OHS_SES_NEW_KEYS k
+  ntWipe k
+  copyTo ses OHS_SES_HELLO data
+  copyTo ses OHS_SES_BACK s
+  put ohsNewHave 0 1
+  put ohsNewSrc 0 source
+  sent = udpSend int get ohsFd 0 source s
+end
+
+fn ohsAnswer profile view uchar * me view uchar 32 ask view uchar 33 ans edit uchar 2300 to ulong
+  if eq get ask 0 76
+    index = leRead ask 1 2
+    ret ohsAnswerList profile index ans
+  end
+  if ne get ask 0 71
+    ret 0
+  end
+  id = new uchar 32 0
+  copyTo id 0 part ask 1 32
+  ret ohsAnswerGet profile id me ans
+end
+
+note Seal the answer once and keep the bytes, so a retry gets the same record.
+fn ohsSendAnswer ses edit uchar * ans view uchar * source ulong seq ulong to void
+  wire = new uchar 4096 0
+  sealed = ntSeal part ses add OHS_SES_KEYS 44 44 seq OHS_KIND_ANSWER ans wire
+  if eq sealed 0
+    ret
+  end
+  copyTo ses OHS_SES_REPLY part wire 0 sealed
+  put ohsReplySlot 0 get ohsSlot 0
+  put ohsSeq 0 seq
+  put ohsReplyLen 0 sealed
+  sent = udpSend int get ohsFd 0 source part wire 0 sealed
+end
+
+note Make the waiting hello the live session, now that it has asked.
+fn ohsPromote ses edit uchar * source ulong to void
+  peer = new uchar 32 0
+  k = new uchar 88 0
+  copyTo peer 0 part ses OHS_SES_NEW_PEER 32
+  copyTo k 0 part ses OHS_SES_NEW_KEYS 88
+  copyTo ses 64 peer
+  copyTo ses OHS_SES_KEYS k
+  ntWipe k
+  put ohsNewHave 0 0
+  put ohsHave 0 1
+  put ohsSrc 0 source
+  put ohsSeq 0 0
+  put ohsReplyLen 0 0
+end
+
+note Open an authentic request from the live session, or from a waiting one.
+note Returns its sequence number, or zero.
+fn ohsOpenAsk ses edit uchar * data view uchar * source ulong ask edit uchar 33 to ulong
+  seq = leRead data 8 4
+  if and eq get ohsHave 0 1 eq source get ohsSrc 0
+    if or eq seq get ohsSeq 0 eq seq add get ohsSeq 0 1
+      if eq ntOpen part ses OHS_SES_KEYS 44 seq OHS_KIND_ASK data ask 0
+        ret seq
+      end
+    end
+  end
+  if and eq get ohsNewHave 0 1 eq source get ohsNewSrc 0
+    if eq seq 1
+      if eq ntOpen part ses OHS_SES_NEW_KEYS 44 seq OHS_KIND_ASK data ask 0
+        ohsPromote ses source
+        ret seq
+      end
+    end
+  end
+  ret 0
+end
+
+note The gate runs again for every request, retries included. A retry gets the
+note kept record only while the history is unchanged, so a withdrawal, block or
+note "share off" in between is honoured.
+fn ohsServeAsk ses edit uchar * profile view uchar * me view uchar 32 data view uchar * source ulong to void
+  if ne len data 73
+    ret
+  end
+  ask = new uchar 33 0
+  peer = new uchar 32 0
+  seq = ohsOpenAsk ses data source ask
+  if eq seq 0
+    ret
+  end
+  copyTo peer 0 part ses 64 32
+  if not ohsGate profile me peer
+    put ohsHave 0 0
+    put ohsReplyLen 0 0
+    ret
+  end
+  if eq seq get ohsSeq 0
+    if and gt get ohsReplyLen 0 0 eq get ohsSlot 0 get ohsReplySlot 0
+      sent = udpSend int get ohsFd 0 source part ses OHS_SES_REPLY get ohsReplyLen 0
+    end
+    ret
+  end
+  ans = new uchar 2300 0
+  n = ohsAnswer profile me ask ans
+  if gt n 0
+    ohsSendAnswer ses part ans 0 n source seq
+  end
+end
+
+fn ohsServe profile view uchar * me view uchar 32 local ulong to int
+  fd = udpBind local
+  if lt fd 0
+    ok = sendAllBytes 2 ohsNoPort
+    ret 69
+  end
+  put ohsFd 0 long fd
+  put ohsHave 0 0
+  put ohsNewHave 0 0
+  say ohsServing
+  netShow netLocal fd
+  say ohsServingWho
+  ses = new uchar 4760 0
+  b = new uchar 4096 0
+  data = new uchar 160 0
+  src = new ulong 1 0
+  while true bound 9223372036854775807
+    n = udpRead fd src b 1000
+    if eq n -1
+      ret 69
+    end
+    if eq n 160
+      copyTo data 0 part b 0 160
+      ohsServeHello ses profile me data get src 0
+    end
+    if eq n 73
+      ohsServeAsk ses profile me part b 0 73 get src 0
+    end
+  end
+  ret 0
+end
+
+note ---- the reader's side ----
+note Send, wait for the matching answer from that address, retry the same bytes.
+fn ohsExchange tx view uchar * rx edit uchar * dest ulong seq ulong to ulong
+  src = new ulong 1 0
+  for attempt ulong 6
+    if not udpSend int get ohsFd 0 dest tx
+      ret 0
+    end
+    until = add netNow 700
+    for j ulong 64
+      now = netNow
+      if ge now until
+        break
+      end
+      n = udpRead int get ohsFd 0 src rx sub until now
+      if le n 40
+        continue
+      end
+      if ne get src 0 dest
+        continue
+      end
+      got = ulong n
+      if eq seq 0
+        if eq got 160
+          if ntValid part rx 0 got 2 0
+            ret got
+          end
+        end
+      else
+        if ntValid part rx 0 got 16 seq
+          ret got
+        end
+      end
+    end
+  end
+  ret 0
+end
+
+fn ohsHandshake ses edit uchar * p edit uchar 136 dest ulong to int
+  eph = new uchar 32 0
+  c = new uchar 160 0
+  s = new uchar 160 0
+  rx = new uchar 4096 0
+  k = new uchar 88 0
+  if not ntHello p eph c
+    ret 61
+  end
+  n = ohsExchange c rx dest 0
+  if ne n 160
+    ret 75
+  end
+  copyTo s 0 part rx 0 160
+  ok = ntFinish p eph c s k
+  ntWipe p
+  if not ok
+    ret 61
+  end
+  copyTo ses OHS_SES_KEYS k
+  ntWipe k
+  put ohsSeq 0 0
+  ret 0
+end
+
+fn ohsDial ses edit uchar * profile view uchar * me view uchar 32 peer view uchar 32 dest ulong to int
+  if not ohsGate profile me peer
+    ret 65
+  end
+  p = new uchar 136 0
+  if not ohsRecord p profile peer
+    ret 66
+  end
+  fd = udpBind 0
+  if lt fd 0
+    ret 69
+  end
+  put ohsFd 0 long fd
+  rc = ohsHandshake ses p dest
+  ntWipe p
+  ret rc
+end
+
+fn ohsOpenAnswer ses view uchar * rx view uchar * ans edit uchar 2300 seq ulong to ulong
+  got = len rx
+  if or le got 40 gt got 2340
+    ret 0
+  end
+  n = sub got 40
+  if ne ntOpen part ses add OHS_SES_KEYS 44 44 seq OHS_KIND_ANSWER rx part ans 0 n 0
+    ret 0
+  end
+  ret n
+end
+
+note One request, one authenticated answer. ask is op(1) and a 32 byte value.
+note Returns the answer length or zero.
+fn ohsAsk ses view uchar * ask view uchar 33 dest ulong ans edit uchar 2300 to ulong
+  seq = add get ohsSeq 0 1
+  put ohsSeq 0 seq
+  tx = new uchar 73 0
+  rx = new uchar 4096 0
+  if ne ntSeal part ses OHS_SES_KEYS 44 seq OHS_KIND_ASK ask tx 73
+    ret 0
+  end
+  got = ohsExchange tx rx dest seq
+  if eq got 0
+    ret 0
+  end
+  ret ohsOpenAnswer ses part rx 0 got ans seq
+end
+
+fn ohsShowEntry profile view uchar * peer view uchar 32 ans view uchar 2300 n ulong to void
+  id = new uchar 32 0
+  copyTo id 0 part ans 4 32
+  displayKey id
+  if eq get ans 3 3
+    say ohsGoneText
+    if ohsHeldFrom profile id peer
+      if ohsDrop profile id
+        say ohsGoneDrop
+      end
+    end
+  else
+    say ohsGap
+    t = ulong get ans 36
+    shown = false
+    if and gt t 0 eq n add 37 t
+      if ohsTitleOk part ans 37 t
+        say part ans 37 t
+        shown = true
+      end
+    end
+    if not shown
+      say ohsWithheld
+    end
+  end
+  say lf
+end
+
+fn ohsBrowse ses view uchar * profile view uchar * peer view uchar 32 dest ulong to int
+  ans = new uchar 2300 0
+  ask = new uchar 33 0
+  put ask 0 uchar OHS_ASK_LIST
+  for i ulong 256
+    leWrite ask 1 2 i
+    n = ohsAsk ses ask dest ans
+    if lt n 3
+      ret 75
+    end
+    if eq get ans 0 3
+      if eq i 0
+        say ohsNothing
+      end
+      ret 0
+    end
+    if or ne get ans 0 0 lt n 37
+      ret 61
+    end
+    ohsShowEntry profile peer ans n
+  end
+  ret 0
+end

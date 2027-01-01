@@ -20,7 +20,7 @@ case "${2:-open-intelligence}" in
   http_request|http_response|stream|chat_request|studio_score|tesseract|stories_capture|stories_wire|stories_forward|stories_project|stories_layout|stories_store|stories_tokenizer) name=$2; main=tests/$name.om ;;
   acvp) name=acvp; main=tests/vectors/driver.om ;;
   socket_slot) name=socket_slot; main=tests/socket_slot.om ;;
-  crypto|firewall|manifest|invite|admission|tile|wire|shard|worker|stage|tiny_hashes|program|arm|ocl|datagram|tunnel|opaque|broker|zeroip|ledger|guard|channel|capture) name=$2; main=tests/$name.om ;;
+  share|crypto|firewall|manifest|invite|admission|tile|wire|shard|worker|stage|tiny_hashes|program|arm|ocl|datagram|tunnel|opaque|broker|zeroip|ledger|guard|channel|capture) name=$2; main=tests/$name.om ;;
   *) exit 64 ;;
 esac
 case "$arch" in
@@ -49,6 +49,7 @@ network=no
 case "$name" in
   crypto|firewall|manifest|invite|admission) ;;
   datagram|tunnel|opaque|broker) network=yes; units="$units src/net.units" ;;
+  share) network=yes; units="$units src/net.units src/share.units" ;;
   zeroip) network=yes; units="$units src/net.units src/zeroip.units" ;;
   guard|guard-fixture|ledger|channel|capture|open-intelligence|http_request|http_response|stream|chat_request|studio_score|tesseract|tray_macos|tray_linux|stories_*)
     network=yes
@@ -58,7 +59,7 @@ case "$name" in
   *) units="$units src/pipeline.units" ;;
 esac
 case "$name" in
-  open-intelligence|guard-fixture|http_request|http_response|stream|chat_request|studio_score|tesseract|tray_macos|tray_linux|stories_*) units="$units src/studio.units src/stories.units" ;;
+  open-intelligence|guard-fixture|http_request|http_response|stream|chat_request|studio_score|tesseract|tray_macos|tray_linux|stories_*) units="$units src/studio.units src/stories.units src/share.units" ;;
 esac
 case "$driver/$name" in
   static/acvp)

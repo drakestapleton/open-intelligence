@@ -1,0 +1,177 @@
+note SPDX-License-Identifier: MIT
+note Knowledge sharing rules: what text may leave, signed items and the local history.
+text shtOk "Use target x86linux when you build on an x86 machine. Risk-free, task-based."
+text shtKey "my key sk-proj-abcdefghij1234567890abcdefgh"
+text shtHome "see /home/someone/notes"
+text shtPercent "see %2Fhome%2Fsomeone%2Fnotes"
+text shtSsh "copy .ssh/config from there"
+text shtControl "a\tok line"
+text shtPass1 "password: Hunter2-secret99"
+text shtPass2 "set api_key=abcd1234efgh in the file"
+text shtPat "github_pat_11ABCDEFG0123456789"
+text shtSlack "xoxb-1234-5678-abcdef"
+text shtPem "MIIBOgIBAAJBAK\n-----END RSA PRIVATE KEY-----"
+text shtBare "look in /home/someone for it"
+text shtProse "Rotate a password often. The api key lives in your secret store."
+text shtTitle "Building on x86"
+text shtPass "share rules=ok items=signed tamper=refused history=off-withdraws-all\n"
+global shtLong uchar 600
+
+fn shtText to int
+  if not ohsTextOk shtOk
+    ret 11
+  end
+  if or ohsTextOk shtKey ohsTextOk shtHome
+    ret 12
+  end
+  if or ohsTextOk shtPercent ohsTextOk shtSsh
+    ret 13
+  end
+  if not ohsTextOk shtControl
+    ret 14
+  end
+  raw = new uchar 4 0
+  put raw 0 65
+  put raw 2 66
+  if ohsTextOk raw
+    ret 15
+  end
+  huge = new uchar 2049 32
+  if ohsTextOk huge
+    ret 16
+  end
+  note A long run without spaces is how a file would be passed off as text.
+  for i ulong 201
+    put shtLong i 65
+  end
+  run = new uchar 201 0
+  for i ulong 201
+    put run i get shtLong i
+  end
+  if ohsTextOk run
+    ret 17
+  end
+  marks = new uchar 5 65
+  put marks 1 226
+  put marks 2 128
+  put marks 3 174
+  if ohsTextOk marks
+    ret 19
+  end
+  if or or ohsTextOk shtPass1 ohsTextOk shtPass2 or ohsTextOk shtPat ohsTextOk shtSlack
+    ret 41
+  end
+  if or ohsTextOk shtPem ohsTextOk shtBare
+    ret 42
+  end
+  if not ohsTextOk shtProse
+    ret 43
+  end
+  note Base64 wrapped at 76 columns, as a file usually arrives.
+  wrapped = new uchar 308 65
+  for i ulong 4
+    put wrapped add mul i 77 76 10
+  end
+  if ohsTextOk wrapped
+    ret 44
+  end
+  zero = new uchar 5 65
+  put zero 1 226
+  put zero 2 128
+  put zero 3 139
+  if ohsTextOk zero
+    ret 45
+  end
+  tags = new uchar 6 65
+  put tags 1 243
+  put tags 2 160
+  put tags 3 129
+  put tags 4 129
+  if ohsTextOk tags
+    ret 46
+  end
+  note A secret that straddles the 512 byte window is still found.
+  wide = new uchar 1024 32
+  copyTo wide 490 shtKey
+  if ohsTextOk wide
+    ret 18
+  end
+  ret 0
+end
+
+fn shtItem to int
+  seed = new uchar 32 7
+  item = new uchar 2240 0
+  n = ohsBuild seed shtTitle shtOk item
+  if eq n 0
+    ret 21
+  end
+  if not ohsVerify part item 0 n
+    ret 22
+  end
+  where = sub n 65
+  put item where xor get item where 1
+  if ohsVerify part item 0 n
+    ret 23
+  end
+  if ne ohsBuild seed shtTitle shtKey item 0
+    ret 24
+  end
+  ret 0
+end
+
+fn shtHistory to int
+  choice = new uchar 33 0
+  put choice 1 9
+  put choice 0 79
+  ok = ohsApply choice
+  put choice 0 80
+  ok = ohsApply choice
+  id = new uchar 32 0
+  put id 0 9
+  if ne ohsItemState id 2
+    ret 31
+  end
+  put choice 0 70
+  ok = ohsApply choice
+  if or ne get ohsOn 0 0 ne ohsItemState id 3
+    ret 32
+  end
+  put choice 0 79
+  ok = ohsApply choice
+  if ne ohsItemState id 3
+    ret 33
+  end
+  put choice 0 66
+  ok = ohsApply choice
+  if not ohsIsBlocked id
+    ret 34
+  end
+  put choice 0 85
+  ok = ohsApply choice
+  if ohsIsBlocked id
+    ret 35
+  end
+  put choice 0 90
+  if ohsApply choice
+    ret 36
+  end
+  ret 0
+end
+
+fn main to int
+  rc = shtText
+  if ne rc 0
+    ret rc
+  end
+  rc = shtItem
+  if ne rc 0
+    ret rc
+  end
+  rc = shtHistory
+  if ne rc 0
+    ret rc
+  end
+  say shtPass
+  ret 0
+end

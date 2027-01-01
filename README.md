@@ -18,6 +18,10 @@ This is an **experimental alpha**. Stories260K is a tiny completion model traine
 
 For development, the [Arc kit](https://github.com/drakestapleton/open-intelligence/releases/download/v0.1.0-alpha/open-intelligence-x86linux-arc.tar.gz) includes the static x86 executable and a separate OpenCL build. The [GB10 kit](https://github.com/drakestapleton/open-intelligence/releases/download/v0.1.0-alpha/open-intelligence-a64linux-gb10.tar.gz) includes the Grace build and an experimental driver build. The [device test](docs/STORIES.md#device-test) describes the hardware requirements. We exercised the split on Apple Silicon and Spark Grace CPUs. Physical Intel and AMD runs are `NOT_RUN`. Spark GB10 is `BLOCKED_HARDWARE` on the current host configuration.
 
+## Share what you know
+
+Offer a note, or one entry from your Cortex, to the people in your private pool. Sharing is local first and starts off. You read exactly what would leave before you offer it, and you can withdraw, block and report. It is for adults. [Share knowledge](docs/SHARING.md). This is in builds from source until the next release.
+
 ## Build from source
 
 On Apple Silicon or Arm Linux with the pinned compiler, `omega-inspector` and GNU `timeout`, run

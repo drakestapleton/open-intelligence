@@ -15,6 +15,7 @@ fn main to int
     say igHelp
     say wsHelp
     say aiHelp
+    say ohsHelp
     ret 0
   end
   if optIs 1 cmdHelp
@@ -31,7 +32,11 @@ fn main to int
     say igHelp
     say wsHelp
     say aiHelp
+    say ohsHelp
     ret 0
+  end
+  if optIs 1 ohsCmd
+    ret ohsCli
   end
   if optIs 1 stCmd
     ret stReport stCLI

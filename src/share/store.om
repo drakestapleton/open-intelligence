@@ -1,0 +1,617 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2027 Drake Stapleton <drake@aienos.com>
+note Knowledge sharing, local state. Everything lives in files beside the profile.
+note The history PROFILE.sh.1, PROFILE.sh.2, ... is append-only, one record per choice:
+note op(1) and a 32-byte item id or peer key. Replaying it gives the current state,
+note so a person can always see what they chose and when each choice replaced another.
+note Items are PROFILE.sh.item.ID, copies received from peers PROFILE.sh.in.ID and
+note reports PROFILE.sh.report.ID. Nothing here opens a socket.
+const OHS_ON ulong 79
+const OHS_OFF ulong 70
+const OHS_DRAFT ulong 68
+const OHS_OFFER ulong 80
+const OHS_WITHDRAW ulong 87
+const OHS_BLOCK ulong 66
+const OHS_UNBLOCK ulong 85
+const OHS_GOT ulong 82
+const OHS_MAX_LOG ulong 4096
+note Choices that only close sharing may go on past the ordinary limit.
+const OHS_MAX_CLOSING ulong 8192
+const OHS_MAX_ITEMS ulong 256
+const OHS_MAX_BLOCKS ulong 128
+const OHS_TITLE ulong 80
+const OHS_BODY ulong 2048
+const OHS_HDR ulong 41
+const OHS_ITEM_MAX ulong 2233
+const OHS_STATE_DRAFT ulong 1
+const OHS_STATE_OFFERED ulong 2
+const OHS_STATE_WITHDRAWN ulong 3
+const OHS_STATE_RECEIVED ulong 4
+
+text ohsMagic "OHSH1\n"
+text ohsDomain "OHSH1-ITEM"
+text ohsLog ".sh."
+text ohsItemDir ".sh.item."
+text ohsInDir ".sh.in."
+text ohsReportDir ".sh.report."
+text ohsSshDir ".ssh/"
+text ohsSshKey "id_ed25519"
+text ohsBarred0 "github_pat_"
+text ohsBarred1 "xoxb-"
+text ohsBarred2 "xoxp-"
+text ohsBarred3 "xoxa-"
+text ohsBarred4 "xapp-"
+text ohsBarred5 "private key-----"
+text ohsBarred6 "-----end "
+text ohsBarred7 "/home/"
+text ohsBarred8 "/users/"
+text ohsBarred9 ":\\users\\"
+text ohsBarred10 "/root/"
+text ohsName0 "password"
+text ohsName1 "passwd"
+text ohsName2 "passphrase"
+text ohsName3 "api_key"
+text ohsName4 "apikey"
+text ohsName5 "api key"
+text ohsName6 "secret_key"
+text ohsName7 "private_key"
+text ohsName8 "auth_token"
+text ohsName9 "access_token"
+text ohsName10 "client_secret"
+
+global ohsOn ulong 1
+global ohsSlot ulong 1
+global ohsCount ulong 1
+global ohsIds uchar 8192
+global ohsState uchar 256
+global ohsBlockCount ulong 1
+global ohsBlocks uchar 4096
+global ohsBlocked uchar 128
+
+note Profile path, then a middle part, then an optional hex id.
+fn ohsPath profile view uchar * middle view uchar * tail view uchar * path edit uchar 4096 to ulong
+  n = len profile
+  if or eq n 0 gt n 3900
+    ret 0
+  end
+  copyTo path 0 profile
+  copyTo path n middle
+  n = add n len middle
+  copyTo path n tail
+  ret add n len tail
+end
+
+fn ohsHexPath profile view uchar * middle view uchar * id view uchar 32 path edit uchar 4096 to ulong
+  hex = new uchar 64 0
+  hexWrite hex 0 id
+  ret ohsPath profile middle hex path
+end
+
+fn ohsNumPath profile view uchar * slot ulong path edit uchar 4096 to ulong
+  b = new uchar 20 0
+  pos = ulong 20
+  v = slot
+  while true bound 20
+    pos = sub pos 1
+    put b pos uchar add 48 rem v 10
+    v = div v 10
+    if eq v 0
+      break
+    end
+  end
+  ret ohsPath profile ohsLog part b pos sub 20 pos path
+end
+
+fn ohsFindItem id view uchar 32 to ulong
+  for i ulong get ohsCount 0 bound 256
+    if same part ohsIds mul i 32 32 id
+      ret i
+    end
+  end
+  ret OHS_MAX_ITEMS
+end
+
+fn ohsFindBlock key view uchar 32 to ulong
+  for i ulong get ohsBlockCount 0 bound 128
+    if same part ohsBlocks mul i 32 32 key
+      ret i
+    end
+  end
+  ret OHS_MAX_BLOCKS
+end
+
+fn ohsIsBlocked key view uchar 32 to bool
+  i = ohsFindBlock key
+  if eq i OHS_MAX_BLOCKS
+    ret false
+  end
+  ret eq get ohsBlocked i 1
+end
+
+fn ohsItemState id view uchar 32 to ulong
+  i = ohsFindItem id
+  if eq i OHS_MAX_ITEMS
+    ret 0
+  end
+  ret ulong get ohsState i
+end
+
+fn ohsApplyKey op ulong key view uchar 32 to bool
+  i = ohsFindBlock key
+  if eq i OHS_MAX_BLOCKS
+    i = get ohsBlockCount 0
+    if ge i OHS_MAX_BLOCKS
+      ret false
+    end
+    for j ulong 32
+      put ohsBlocks add mul i 32 j get key j
+    end
+    put ohsBlockCount 0 add i 1
+  end
+  if eq op OHS_BLOCK
+    put ohsBlocked i 1
+  else
+    put ohsBlocked i 0
+  end
+  ret true
+end
+
+fn ohsApplyItem op ulong id view uchar 32 to bool
+  i = ohsFindItem id
+  if eq i OHS_MAX_ITEMS
+    i = get ohsCount 0
+    if ge i OHS_MAX_ITEMS
+      ret false
+    end
+    for j ulong 32
+      put ohsIds add mul i 32 j get id j
+    end
+    put ohsCount 0 add i 1
+    put ohsState i 0
+  end
+  if eq op OHS_DRAFT
+    if ne get ohsState i 2
+      put ohsState i uchar OHS_STATE_DRAFT
+    end
+  end
+  if eq op OHS_OFFER
+    put ohsState i uchar OHS_STATE_OFFERED
+  end
+  if eq op OHS_WITHDRAW
+    put ohsState i uchar OHS_STATE_WITHDRAWN
+  end
+  if eq op OHS_GOT
+    put ohsState i uchar OHS_STATE_RECEIVED
+  end
+  ret true
+end
+
+note Turning sharing off withdraws every offer. Turning it on again offers nothing.
+fn ohsApply choice view uchar * to bool
+  op = ulong get choice 0
+  value = new uchar 32 0
+  copyTo value 0 part choice 1 32
+  if eq op OHS_ON
+    put ohsOn 0 1
+    ret true
+  end
+  if eq op OHS_OFF
+    put ohsOn 0 0
+    for i ulong get ohsCount 0 bound 256
+      if eq get ohsState i 2
+        put ohsState i uchar OHS_STATE_WITHDRAWN
+      end
+    end
+    ret true
+  end
+  if or eq op OHS_BLOCK eq op OHS_UNBLOCK
+    ret ohsApplyKey op value
+  end
+  if or or eq op OHS_DRAFT eq op OHS_OFFER or eq op OHS_WITHDRAW eq op OHS_GOT
+    ret ohsApplyItem op value
+  end
+  ret false
+end
+
+note A damaged or unknown record stops the replay. Sharing then stays closed.
+fn ohsReplay profile view uchar * to int
+  put ohsOn 0 0
+  put ohsCount 0 0
+  put ohsBlockCount 0 0
+  path = new uchar 4096 0
+  b = new uchar 64 0
+  slot = ulong 1
+  while le slot OHS_MAX_CLOSING bound 8193
+    n = ohsNumPath profile slot path
+    if eq n 0
+      ret 64
+    end
+    r = oiReadFile part path 0 n b
+    if eq r -2
+      put ohsSlot 0 slot
+      ret 0
+    end
+    note A short or blank record is a choice that never finished being written.
+    note Its command reported a failure. Later choices still count.
+    if or lt r 0 gt r 33
+      ret 61
+    end
+    if eq r 33
+      if ne get b 0 0
+        if not ohsApply part b 0 33
+          ret 61
+        end
+      end
+    end
+    slot = add slot 1
+  end
+  put ohsSlot 0 slot
+  ret 0
+end
+
+note Refuse a choice that would not fit before writing it, so that the history
+note on disk can always be replayed.
+fn ohsRoom op ulong value view uchar 32 to bool
+  closing = or or eq op OHS_OFF eq op OHS_WITHDRAW eq op OHS_BLOCK
+  limit = OHS_MAX_LOG
+  if closing
+    limit = OHS_MAX_CLOSING
+  end
+  if gt get ohsSlot 0 limit
+    ret false
+  end
+  if or eq op OHS_BLOCK eq op OHS_UNBLOCK
+    if and eq ohsFindBlock value OHS_MAX_BLOCKS ge get ohsBlockCount 0 OHS_MAX_BLOCKS
+      ret false
+    end
+  end
+  if or or eq op OHS_DRAFT eq op OHS_OFFER or eq op OHS_WITHDRAW eq op OHS_GOT
+    if and eq ohsFindItem value OHS_MAX_ITEMS ge get ohsCount 0 OHS_MAX_ITEMS
+      ret false
+    end
+  end
+  ret true
+end
+
+fn ohsAppend profile view uchar * op ulong value view uchar 32 to int
+  rc = ohsReplay profile
+  if ne rc 0
+    ret rc
+  end
+  choice = new uchar 33 0
+  put choice 0 uchar op
+  copyTo choice 1 value
+  path = new uchar 4096 0
+  n = ohsNumPath profile get ohsSlot 0 path
+  if or eq n 0 not ohsRoom op value
+    ret 73
+  end
+  rc = oiCreateFile part path 0 n choice
+  if ne rc 0
+    ret rc
+  end
+  if not ohsApply choice
+    ret 61
+  end
+  put ohsSlot 0 add get ohsSlot 0 1
+  ret 0
+end
+
+note Text knowledge only. One window of at most 512 bytes through the firewall,
+note with percent and zero-width obfuscation removed until it stops shrinking.
+fn ohsWindowClean window view uchar * to bool
+  plain = new uchar 512 0
+  clean = new uchar 512 0
+  copyTo plain 0 window
+  n = len window
+  while gt n 0 bound 512
+    if ne oh_privacy_check part plain 0 n OH_OK
+      ret false
+    end
+    if ohsBarred part plain 0 n
+      ret false
+    end
+    m = oh_normalize_obfuscation part plain 0 n clean
+    if eq m n
+      ret true
+    end
+    copyTo plain 0 part clean 0 m
+    n = m
+  end
+  ret false
+end
+
+note Characters a person cannot see or that reorder the line: C1 controls, soft
+note hyphen, zero width and direction marks, line and paragraph separators, the
+note byte order mark and tag characters. What a person reviews is what is sent.
+fn ohsHidden c uchar d uchar e uchar to bool
+  if eq c 194
+    ret or and ge d 128 le d 159 eq d 173
+  end
+  if eq c 216
+    ret eq d 156
+  end
+  if eq c 226
+    if eq d 128
+      ret or and ge e 139 le e 143 and ge e 168 le e 174
+    end
+    if eq d 129
+      ret and ge e 160 le e 175
+    end
+    ret false
+  end
+  if eq c 239
+    ret and eq d 187 eq e 191
+  end
+  if eq c 243
+    ret and eq d 160 or eq e 128 eq e 129
+  end
+  ret false
+end
+
+fn ohsVisible payload view uchar * to bool
+  n = len payload
+  for i ulong n bound 2048
+    c = get payload i
+    d = uchar 0
+    e = uchar 0
+    if lt add i 1 n
+      d = get payload add i 1
+    end
+    if lt add i 2 n
+      e = get payload add i 2
+    end
+    if ohsHidden c d e
+      ret false
+    end
+  end
+  ret true
+end
+
+note Case insensitive search for word at any place in window.
+fn ohsHas window view uchar * word view uchar * to bool
+  for i ulong len window bound 512
+    if oh_match_ci_at window i word
+      ret true
+    end
+  end
+  ret false
+end
+
+note A secret's name followed by : or = and a value.
+fn ohsAssigned window view uchar * word view uchar * to bool
+  n = len window
+  for i ulong n bound 512
+    if oh_match_ci_at window i word
+      j = add i len word
+      while lt j n bound 512
+        c = get window j
+        if and and ne c 32 ne c 34 and ne c 39 ne c 9
+          break
+        end
+        j = add j 1
+      end
+      if lt j n
+        c = get window j
+        if or eq c 58 eq c 61
+          value = ulong 0
+          j = add j 1
+          while lt j n bound 512
+            c = get window j
+            if and and ne c 32 ne c 34 and ne c 39 ne c 9
+              if eq c 10
+                break
+              end
+              value = add value 1
+            else
+              if gt value 0
+                break
+              end
+            end
+            j = add j 1
+          end
+          if ge value 4
+            ret true
+          end
+        end
+      end
+    end
+  end
+  ret false
+end
+
+fn ohsBarred window view uchar * to bool
+  if or or ohsHas window ohsBarred0 ohsHas window ohsBarred1 or ohsHas window ohsBarred2 ohsHas window ohsBarred3
+    ret true
+  end
+  if or or ohsHas window ohsBarred4 ohsHas window ohsBarred5 or ohsHas window ohsBarred6 ohsHas window ohsBarred7
+    ret true
+  end
+  if or ohsHas window ohsBarred8 or ohsHas window ohsBarred9 ohsHas window ohsBarred10
+    ret true
+  end
+  if or ohsHas window ohsSshDir ohsHas window ohsSshKey
+    ret true
+  end
+  if or or ohsAssigned window ohsName0 ohsAssigned window ohsName1 or ohsAssigned window ohsName2 ohsAssigned window ohsName3
+    ret true
+  end
+  if or or ohsAssigned window ohsName4 ohsAssigned window ohsName5 or ohsAssigned window ohsName6 ohsAssigned window ohsName7
+    ret true
+  end
+  ret or ohsAssigned window ohsName8 or ohsAssigned window ohsName9 ohsAssigned window ohsName10
+end
+
+note Two long runs mark encoded data: unbroken printable ASCII, and letters of the
+note base64 alphabet carried on across line breaks.
+fn ohsEncoded payload view uchar * to bool
+  run = ulong 0
+  wrapped = ulong 0
+  for i ulong len payload bound 2048
+    c = get payload i
+    if and gt c 32 lt c 127
+      run = add run 1
+    else
+      run = 0
+    end
+    letter = or and ge c 65 le c 90 and ge c 97 le c 122
+    sign = or or eq c 43 eq c 47 eq c 61
+    if or or letter and ge c 48 le c 57 sign
+      wrapped = add wrapped 1
+    else
+      if and ne c 10 ne c 13
+        wrapped = 0
+      end
+    end
+    if or gt run 200 gt wrapped 200
+      ret true
+    end
+  end
+  ret false
+end
+
+note Accept only UTF-8 text with no control bytes but tab and newline, no long
+note encoded runs (so a file cannot be passed as text), and no secret or home path.
+note Windows overlap by 256 bytes so a secret cannot hide across a boundary.
+fn ohsTextOk payload view uchar * to bool
+  n = len payload
+  if or eq n 0 gt n OHS_BODY
+    ret false
+  end
+  if not jcUtf8 payload
+    ret false
+  end
+  if not ohsVisible payload
+    ret false
+  end
+  if ohsEncoded payload
+    ret false
+  end
+  start = ulong 0
+  while true bound 16
+    size = sub n start
+    if gt size 512
+      size = 512
+    end
+    if not ohsWindowClean part payload start size
+      ret false
+    end
+    if ge add start size n
+      break
+    end
+    start = add start 256
+  end
+  ret true
+end
+
+fn ohsTitleOk title view uchar * to bool
+  if or eq len title 0 gt len title OHS_TITLE
+    ret false
+  end
+  for i ulong len title bound 80
+    if lt get title i 32
+      ret false
+    end
+  end
+  ret ohsTextOk title
+end
+
+note One line of text: the title rules at a chosen length.
+fn ohsLineOk line view uchar * to bool
+  for i ulong len line bound 2048
+    if lt get line i 32
+      ret false
+    end
+  end
+  ret ohsTextOk line
+end
+
+note Review warning only: addresses and long digit runs often mean another person.
+fn ohsPersonalHint payload view uchar * to bool
+  digits = ulong 0
+  for i ulong len payload bound 2048
+    c = get payload i
+    if eq c 64
+      ret true
+    end
+    if and ge c 48 le c 57
+      digits = add digits 1
+      if ge digits 7
+        ret true
+      end
+    else
+      if and and ne c 45 ne c 32 and ne c 40 ne c 41
+        digits = 0
+      end
+    end
+  end
+  ret false
+end
+
+note Item bytes: magic, author key, title length, body length, title, body.
+note The id is the SHA-256 of those bytes. A signature by the author follows them.
+fn ohsItemLen item view uchar * to ulong
+  if lt len item add OHS_HDR 64
+    ret 0
+  end
+  if not same part item 0 6 ohsMagic
+    ret 0
+  end
+  t = ulong get item 38
+  b = leRead item 39 2
+  if or or eq t 0 gt t OHS_TITLE or eq b 0 gt b OHS_BODY
+    ret 0
+  end
+  n = add add OHS_HDR t b
+  if ne len item add n 64
+    ret 0
+  end
+  ret n
+end
+
+fn ohsItemId item view uchar * n ulong id edit uchar 32 to void
+  hashBytes part item 0 n id
+end
+
+note Returns the total length of the signed item, or zero.
+fn ohsBuild seed view uchar 32 title view uchar * body view uchar * item edit uchar 2240 to ulong
+  if or not ohsTitleOk title not ohsTextOk body
+    ret 0
+  end
+  pk = new uchar 32 0
+  ues_pubkey seed pk
+  copyTo item 0 ohsMagic
+  copyTo item 6 pk
+  put item 38 uchar len title
+  leWrite item 39 2 len body
+  copyTo item OHS_HDR title
+  copyTo item add OHS_HDR len title body
+  n = add add OHS_HDR len title len body
+  sig = new uchar 64 0
+  if not ntSign seed ohsDomain part item 0 n sig
+    ret 0
+  end
+  copyTo item n sig
+  ret add n 64
+end
+
+note Checks shape, author signature and the text rules again on every receipt.
+fn ohsVerify item view uchar * to bool
+  n = ohsItemLen item
+  if eq n 0
+    ret false
+  end
+  pk = new uchar 32 0
+  copyTo pk 0 part item 6 32
+  if not validKey pk
+    ret false
+  end
+  if not ntVerify pk ohsDomain part item 0 n part item n 64
+    ret false
+  end
+  t = ulong get item 38
+  if not ohsTitleOk part item OHS_HDR t
+    ret false
+  end
+  ret ohsTextOk part item add OHS_HDR t sub sub n OHS_HDR t
+end
